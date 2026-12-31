@@ -426,6 +426,10 @@ def render_html(snapshot_dir: str) -> str:
 
 
 def main(argv: list) -> int:
+    if "-h" in argv or "--help" in argv:
+        print("usage: build.py [SNAPSHOT_DIR] [--check]\n")
+        print(__doc__.strip())
+        return 0
     args = [a for a in argv if not a.startswith("--")]
     check = "--check" in argv
     snapshot_dir = args[0] if args else latest_snapshot()

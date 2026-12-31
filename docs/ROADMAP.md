@@ -15,9 +15,9 @@ Licence.
 
 | Item | State |
 |---|---|
-| Files | `index.html` (5.3 MB, data + UI in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `README.md`, `docs/` |
-| History | 3 commits (`4797de7` mirror, `9ff5fea` roadmap, MVP) on `master` |
-| Tests | none yet (stage 2) |
+| Files | `index.html` (5.3 MB, data + UI in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `tests/` (suite + recorded API fixtures + headless-browser driver), `README.md`, `docs/` |
+| History | 3 commits (`4797de7` mirror, `9ff5fea` roadmap, MVP `e08790b` on `bot/t_2cb33529` → PR #2) |
+| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (stage 2) |
 | Deploy | none — stage 3; no Vercel CLI on the host |
 | Docs | README, `docs/ROADMAP.md`, `docs/AUDIT.md`; no LICENSE/NOTICE, no data dictionary yet |
 | Live API | reachable: `api-production.data.gov.sg/v2/public/api/datasets?page=1` → 200, **563 pages / 5,628 datasets** on 1 Jan 2027 (snapshot 2027-01-01 now matches this) |
@@ -43,6 +43,28 @@ and 100-row paging.
 Gaps below marked **fixed in MVP** are closed or materially reduced; the rest
 carry into stage 2+.
 
+## Stage 2 (Tests) outcome — 1 Jan 2027
+
+Done (card `t_e405a87d`): offline stdlib `unittest` suite in `tests/` with
+recorded data.gov.sg fixtures in `tests/fixtures/api/` — ingestion
+(`test_ingestion.py`), archive snapshot integrity and build determinism
+(`test_snapshots.py`), parsing/normalisation/classifier/escaping (`test_build.py`),
+README figures recomputed from the data (`test_readme.py`) — plus a real
+headless-Chromium check of the UI (`test_ui.py` + `ui_browser_check.mjs`, zero
+npm dependencies, DevTools Protocol over Node's built-in WebSocket). One command,
+no network: `python3 -m unittest discover -s tests -t .`; browser tests skip
+cleanly when Node or Chromium is absent.
+
+Failures the suite caught and fixed in this stage:
+- `refresh.py` accepted a truncated catalogue listing (missing `pages`, empty
+  page, `totalRowCount` mismatch) and silently wrote a partial snapshot — it now
+  refuses and exits; a failed download mid-run left a half-updated snapshot —
+  downloads are buffered and written only after every request succeeds; a failed
+  replace left a `.tmp` file behind; retry backoff slept after the final attempt.
+- `build.py --help` built the page instead of printing usage.
+- `templates/explorer.html` interpolated the dataset `lastUpdatedAt` date cell
+  unescaped; now escaped (verified in Chromium with a hostile-strings fixture).
+
 ## Current gaps
 
 Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
@@ -51,11 +73,11 @@ Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
 |---|---|---|---|
 | G1 | **The build is not reproducible.** `refresh.py` pulled `catalogue.json` and then printed "now regenerate index.html from catalogue.json" — nothing regenerated the HTML. (Audit correction: `catalogue.json` does carry `coverageStart`/`coverageEnd`, so only the build step was missing, not the data.) **Fixed in MVP:** `build.py` rebuilds `index.html` byte-identically; `build.py --check` verifies it. | `refresh.py:40-45`; `docs/AUDIT.md` §A | P0 |
 | G2 | **Snapshot is stale and unversioned.** Live listing reports 563 pages / 5,628 datasets on 1 Jan 2027 vs 467 pages / 4,665 at snapshot 2026-11-06 (+982 added, −19 removed), and the live listing also returns `coverageStart`/`coverageEnd` and `isDeprecated` (158 true) which the old snapshot lacked. **Fixed in MVP (partly):** `data/2027-01-01/` snapshot committed and built; `refresh.py` writes dated `data/<date>/` snapshots. Scheduled cadence + snapshot diff remain backlog. | live API probe; `data/2027-01-01/manifest.json` | P0 |
-| G3 | **No tests.** No test suite, no data-integrity check, no assertion that README numbers match the data. | repo tree | P0 |
+| G3 | **No tests.** No test suite, no data-integrity check, no assertion that README numbers match the data. **Fixed in Tests (stage 2):** `tests/` suite (ingestion against recorded fixtures, snapshot integrity, build determinism, README-vs-data figures, hostile-string escaping, headless-Chromium UI check), `python3 -m unittest discover -s tests -t .`. | `tests/`; `README.md` Tests | P0 |
 | G4 | **README overclaims.** The old README claimed "Change history — ✅ snapshot-dated" (no such feature) and "29% missing both" coverage dates (actually 1,610 = 34.5%). **Fixed in MVP:** README rewritten from the 2027-01-01 snapshot, the change-history claim removed (listed as not yet), all figures recomputed (`docs/AUDIT.md` §A–B); change history / snapshot diff stays backlog. | `README.md`; `docs/AUDIT.md` §A | P1 |
 | G5 | **No deploy.** Nothing is published; the repo has no Vercel project in team `kytosyns-projects`. | `vercel` not installed; no `vercel.json` | P0 |
 | G6 | **Theme and accessibility.** Hard-coded dark palette only: no `prefers-color-scheme` (Eddy 30 Dec decision: follow device setting, dark default), no Kytosyn design-system tokens (v1.2), no `<label>`s on the 5 controls, no `aria-live` on the result count, no `theme-color`, no favicon/description/OG tags. | `index.html` counts: `prefers-color-scheme` 0, `aria-` 0, `<label` 0, `kyt-` 0 | P1 |
-| G7 | **Unescaped data interpolation.** Agency option list is built with `innerHTML` from raw dataset strings; `format` is interpolated into a class name unvalidated (`esc()` is only used for name/agency in rows). All values originate from the external API, so this is a hardening item, not a live exploit. | `index.html` script section | P1 |
+| G7 | **Unescaped data interpolation.** Agency option list is built with `innerHTML` from raw dataset strings; `format` is interpolated into a class name unvalidated (`esc()` is only used for name/agency in rows). All values originate from the external API, so this is a hardening item, not a live exploit. **Partly fixed:** agency/category options use `textContent`, row strings are escaped and the dataset date cell (`lastUpdatedAt`) is escaped too (Tests fixture), `kind` is validated by `esc()`. Full design/ARIA/contrast pass is stage 5. | `index.html` script section; `tests/test_ui.py` | P1 |
 | G8 | **Explorer usability limits.** The old view truncated at 3,000 of 4,665 rows with only a text hint and no paging; search covered name + agency only; `covStart`/`covEnd` were embedded but never displayed. **Partly fixed in MVP:** 100-row paging over the whole 26,241-row archive, coverage dates rendered under the dataset title, descriptions searched for contract/tender rows, deprecated flag shown. Dataset description search and a full design pass are stage 5. | `index.html` `render()`; payload measurement | P1 |
 | G9 | **Licence/attribution hygiene.** Attribution is in README and page footer, but there is no `LICENSE`/`NOTICE` file and `catalogue.json` carries no retrieval date/licence field. | repo root | P1 |
 | G10 | **Mandate scope gap.** The mirror covered the data.gov.sg catalogue's *metadata* only. **Addressed in MVP:** row-level public money records archived from four data.gov.sg datasets and searchable in the same explorer — 17,825 contract awards + 639 no-award tenders (Government Procurement via GeBIZ), 589 state property tenders (SLA), 1,560 budget lines (MOF Total Expenditure + Fiscal Position) — with agency, category, date-range and SGD value filters. Not covered: dataset *downloads* (contents), and non-API sources (GeBIZ portal, budget PDFs) — backlog/Eddy decision. | `data/2027-01-01/sources/`; `docs/AUDIT.md` §C | P2 → done in MVP |

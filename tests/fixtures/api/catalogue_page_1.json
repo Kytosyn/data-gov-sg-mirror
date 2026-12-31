@@ -1,0 +1,48 @@
+{
+  "code": 0,
+  "data": {
+    "datasets": [
+      {
+        "datasetId": "d_0009bccbe4abc894e056a023f20ade30",
+        "createdAt": "2026-11-24T13:02:06+08:00",
+        "name": "Top Sports And Exercises By Race, Annual",
+        "status": "active",
+        "isDeprecated": false,
+        "description": "Source: SPORT SINGAPORE\r\n\r\nFootnotes: Based on results from the National Sport & Exercise Participation Survey (NSPS).  Survey base: Singapore residents aged 13 years and above.  Race: Shows the share of all survey respondents within each racial group.  Top sports and exercise activities: Shows the percentage of survey respondents within each racial group who participated in each sport or exercise activity.  Activities are ranked by participation in 2025.  As respondents could participate in more than one activity, percentages do not add up to 100%.\r\n\r\nAdapted from: https://tablebuilder.singstat.gov.sg/table/TS/M920431",
+        "format": "CSV",
+        "lastUpdatedAt": "2026-11-24T14:04:35+08:00",
+        "managedByAgencyName": "Singapore Department of Statistics",
+        "coverageStart": "2018-01-01T08:00:00+08:00",
+        "coverageEnd": "2025-12-31T08:00:00+08:00"
+      },
+      {
+        "datasetId": "d_000d49cda016c13522d7d5be6a050f59",
+        "createdAt": "2026-03-17T12:24:16+08:00",
+        "name": "Number of Retrenched Employees - Quarterly",
+        "status": "active",
+        "isDeprecated": false,
+        "description": "Retrenchment refers to the termination of permanent employees due to redundancy and early termination of term contract employees due to redundancy.\n\nSource: Labour Market Survey, Manpower Research & Statistics Department, MOM\nBefore 2006, data pertain to private sector establishments (each with at least 25 employees). From 2006 onwards, it also includes\nthe public sector.",
+        "format": "CSV",
+        "lastUpdatedAt": "2026-09-22T17:23:09+08:00",
+        "managedByAgencyName": "Ministry of Manpower",
+        "coverageStart": "1998-01-01T08:00:00+08:00",
+        "coverageEnd": "2026-06-30T08:00:00+08:00"
+      },
+      {
+        "datasetId": "d_000598f9f69718ffd6c77ae367a5d84f",
+        "createdAt": "2024-10-27T23:35:58+08:00",
+        "name": "Primary Inputs By Final Demand (Supply, Use and Input-Output Tables 2017)",
+        "status": "active",
+        "isDeprecated": false,
+        "description": "Source: SINGAPORE DEPARTMENT OF STATISTICS\r\n\r\nSurvey period: Supply, Use and Input-Output Tables 2017\r\n\r\nFootnotes: Each row shows how much primary inputs (includes imports, taxes on products, and income components of value added) are required to meet final demand.\r\n\r\nAdapted from: https://tablebuilder.singstat.gov.sg/table/CT/17287",
+        "format": "CSV",
+        "lastUpdatedAt": "2026-03-25T00:00:00+08:00",
+        "managedByAgencyName": "Singapore Department of Statistics"
+      }
+    ],
+    "pages": 2,
+    "rowCount": 3,
+    "totalRowCount": 6
+  },
+  "errorMsg": ""
+}

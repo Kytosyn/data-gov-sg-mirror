@@ -1,0 +1,312 @@
+"""Shared paths, fixtures and reference implementations for the test suite.
+
+Everything here is stdlib only and offline: tests read the committed snapshot in
+``data/2027-01-01`` and the recorded API fixtures in ``tests/fixtures/api``.
+"""
+from __future__ import annotations
+
+import contextlib
+import csv
+import datetime as dt
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import build  # noqa: E402
+import refresh  # noqa: E402
+import sources  # noqa: E402
+
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+FIXTURE_DIR = os.path.join(TESTS_DIR, "fixtures", "api")
+SNAPSHOT_NAME = "2027-01-01"
+SNAPSHOT_DIR = os.path.join(ROOT, "data", SNAPSHOT_NAME)
+INDEX_PATH = os.path.join(ROOT, "index.html")
+TEMPLATE_PATH = os.path.join(ROOT, "templates", "explorer.html")
+
+# CSV header of each public-money source, as published on data.gov.sg.
+SOURCE_FIELDS = {
+    "gebiz_procurement": [
+        "tender_no", "tender_description", "agency", "award_date",
+        "tender_detail_status", "supplier_name", "awarded_amt",
+    ],
+    "sla_tender_results": [
+        "year", "property_location", "mode_of_allocation", "land_area", "gross_floor_area",
+        "tendered_uses", "tenure", "closing_date", "award_date", "awarded_usage",
+        "award_value_per_month_for_the_first_term_tenancy", "successful_bidder",
+    ],
+    "government_total_expenditure": [
+        "financial_year", "actual_revised_estimated", "sector", "ministry", "type",
+        "amount_in_millions", "percent_of_gdp",
+    ],
+    "government_fiscal_position": [
+        "year_of_balance", "actual_revised_estimated", "category", "item",
+        "amount_in_millions", "percent_of_GDP",
+    ],
+}
+
+# Field names in the payload the UI filters on, in template order.
+VIEW_KINDS = ["dataset", "contract", "tender", "budget"]
+
+
+def read_bytes(path: str) -> bytes:
+    with open(path, "rb") as fh:
+        return fh.read()
+
+
+def read_text(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def read_fixture_bytes(name: str) -> bytes:
+    return read_bytes(os.path.join(FIXTURE_DIR, name))
+
+
+def read_fixture_json(name: str):
+    return json.loads(read_fixture_bytes(name).decode("utf-8"))
+
+
+def read_csv_fixture(name: str) -> list:
+    """Read a recorded CSV fixture into a list of dicts."""
+    text = read_fixture_bytes(name).decode("utf-8-sig")
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def quiet(fn, *args, **kwargs):
+    """Call fn with stdout suppressed so test output stays clean."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        return fn(*args, **kwargs)
+
+
+def dataset_record(dataset_id: str, name: str, agency: str = "Agency One",
+                   fmt: str = "CSV", updated: str = "2026-06-01T00:00:00+08:00", **extra):
+    """A catalogue record in the shape the data.gov.sg listing API returns."""
+    rec = {
+        "datasetId": dataset_id,
+        "name": name,
+        "description": "fixture record",
+        "format": fmt,
+        "lastUpdatedAt": updated,
+        "managedByAgencyName": agency,
+        "createdAt": "2024-01-01T00:00:00+08:00",
+        "status": "active",
+        "isDeprecated": False,
+    }
+    rec.update(extra)
+    return rec
+
+
+def make_fixture_snapshot(dirpath: str, datasets=None, source_rows=None) -> str:
+    """Write a minimal self-consistent snapshot into ``dirpath``.
+
+    ``dirpath`` must end in a YYYY-MM-DD name (the builder reads the snapshot
+    date from the directory name).
+    """
+    os.makedirs(os.path.join(dirpath, "sources"), exist_ok=True)
+    if datasets is None:
+        datasets = [dataset_record("d_00000000000000000000000000000001", "Sample Dataset One")]
+
+    catalogue_bytes = json.dumps(datasets, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    with open(os.path.join(dirpath, "catalogue.json"), "wb") as fh:
+        fh.write(catalogue_bytes)
+
+    source_rows = source_rows or {}
+    manifest_sources = {}
+    for src in sources.SOURCES:
+        key = src["key"]
+        rows = source_rows.get(key, [])
+        fields = SOURCE_FIELDS[key]
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({f: row.get(f, "") for f in fields})
+        data = buf.getvalue().encode("utf-8")
+        with open(os.path.join(dirpath, "sources", src["file"]), "wb") as fh:
+            fh.write(data)
+        manifest_sources[key] = {
+            "datasetId": src["dataset_id"],
+            "title": src["title"],
+            "publisher": src["publisher"],
+            "file": "sources/" + src["file"],
+            "url": sources.DOWNLOAD_INITIATE_URL.format(dataset_id=src["dataset_id"]),
+            "records": len(rows),
+            "sha256": sha256(data),
+        }
+
+    manifest = {
+        "snapshot": os.path.basename(os.path.normpath(dirpath)),
+        "generatedBy": "refresh.py",
+        "licence": "Singapore Open Data Licence version 1.0",
+        "licenceUrl": "https://data.gov.sg/open-data-licence",
+        "catalogue": {
+            "url": sources.CATALOGUE_PAGE_URL,
+            "pages": 1,
+            "records": len(datasets),
+            "file": "catalogue.json",
+            "sha256": sha256(catalogue_bytes),
+        },
+        "sources": manifest_sources,
+    }
+    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    with open(os.path.join(dirpath, "manifest.json"), "wb") as fh:
+        fh.write(manifest_bytes)
+    return dirpath
+
+
+# Hostile strings for the escaping tests (rendered into a fixture page and
+# loaded in a real headless browser by tests/test_ui.py).
+HOSTILE_NAME = 'Bad <img src=x onerror="window.__xss=1"> & "quoted" </script><script>window.__xss=9</script>'
+HOSTILE_AGENCY = 'Agency <b>bold</b> & "co"'
+HOSTILE_DATE = '<img src=y onerror="window.__xss=2">'
+
+
+def make_hostile_snapshot(base_dir: str) -> str:
+    """Write a snapshot whose data strings try to break out of the DOM."""
+    snap = os.path.join(base_dir, "2027-01-01")
+    datasets = [
+        dataset_record(
+            "d_evil0001", HOSTILE_NAME, agency=HOSTILE_AGENCY, updated=HOSTILE_DATE,
+            coverageStart='<svg onload="window.__xss=3">', coverageEnd="<b>end</b>",
+            isDeprecated=True,
+        ),
+        dataset_record("<b id=z>", "Dataset With Hostile ID", agency=HOSTILE_AGENCY),
+        dataset_record("d_00000000000000000000000000000003", "Sample Dataset Three"),
+    ]
+    source_rows = {
+        "gebiz_procurement": [
+            {"tender_no": "REF<script>window.__xss=5</script>", "tender_description": HOSTILE_NAME,
+             "agency": HOSTILE_AGENCY, "award_date": "6/9/2021", "tender_detail_status": "<u>status</u>",
+             "supplier_name": "<i>supplier</i>", "awarded_amt": "1234"},
+            {"tender_no": "NOAWARD1", "tender_description": "Tender <img src=q>", "agency": HOSTILE_AGENCY,
+             "award_date": "7/9/2021", "tender_detail_status": "Awarded to No Suppliers",
+             "supplier_name": "Unknown", "awarded_amt": "0"},
+        ],
+        "sla_tender_results": [
+            {"year": "2004", "property_location": "<x>loc</x>", "mode_of_allocation": "<b>mode</b>",
+             "tendered_uses": HOSTILE_NAME, "award_date": "5/18/2004",
+             "award_value_per_month_for_the_first_term_tenancy": "1000", "successful_bidder": "<i>bidder</i>"},
+        ],
+        "government_total_expenditure": [
+            {"financial_year": "2025", "actual_revised_estimated": "Actual", "sector": "<svg onload=window.__xss=7>",
+             "ministry": HOSTILE_AGENCY, "type": "<em>Operating</em>", "amount_in_millions": "10.5"},
+        ],
+        "government_fiscal_position": [
+            {"year_of_balance": "2025", "actual_revised_estimated": "Revised", "category": "<b>cat</b>",
+             "item": "<u>item</u>", "amount_in_millions": "-2"},
+        ],
+    }
+    return make_fixture_snapshot(snap, datasets=datasets, source_rows=source_rows)
+
+
+# ---------------------------------------------------------------------------
+# Committed snapshot, normalised once per test process
+
+
+_CACHE: dict = {}
+
+
+def snapshot() -> dict:
+    """Normalised view of the committed snapshot (cached for the process)."""
+    if not _CACHE:
+        catalogue = build.load_catalogue(SNAPSHOT_DIR)
+        manifest = build.load_manifest(SNAPSHOT_DIR)
+        snapshot_date = dt.date.fromisoformat(SNAPSHOT_NAME)
+        datasets = build.normalise_datasets(catalogue, snapshot_date)
+        records = build.normalise_records(SNAPSHOT_DIR)
+        payload = build.encode_payload(datasets, records, manifest)
+        _CACHE.update({
+            "catalogue": catalogue,
+            "manifest": manifest,
+            "datasets": datasets,
+            "records": records,
+            "payload": payload,
+            "snapshot_date": snapshot_date,
+        })
+    return _CACHE
+
+
+def extract_payload(html: str) -> dict:
+    """Parse the ``const NAME = ...;`` payload lines embedded in index.html."""
+    out = {}
+    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
+        match = re.search(r"^const %s = (.*);$" % name, html, re.MULTILINE)
+        if not match:
+            raise AssertionError("payload line for %s not found in HTML" % name)
+        out[name] = json.loads(match.group(1))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Independent reference implementation of the explorer's search/filter rules.
+# Mirrors templates/explorer.html (ROWS construction + apply()) so the browser
+# test can compare real DOM output against numbers computed in Python.
+
+
+def view_rows() -> list:
+    snap = snapshot()
+    rows = []
+    for d in snap["datasets"]:
+        rows.append({
+            "kind": "dataset", "title": d["name"], "agency": d["agency"], "cat": d["category"],
+            "date": (d["updated"] or "")[:10], "value": None, "unit": "", "party": "",
+            "ref": d["id"], "note": "",
+        })
+    for r in snap["records"]:
+        rows.append({
+            "kind": r["kind"], "title": r["title"], "agency": r["agency"], "cat": r["category"],
+            "date": r["date"], "value": r["value"], "unit": r["unit"], "party": r["party"],
+            "ref": r["ref"], "note": r["note"],
+        })
+    for row in rows:
+        row["hay"] = " ".join([
+            row["title"], row["agency"], row["cat"], row["party"], row["ref"], row["note"],
+        ]).lower()
+    return rows
+
+
+def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = "",
+                    dfrom: str = "", dto: str = "", vmin: str = "", vmax: str = "") -> dict:
+    """Counts the explorer should show for these filter values (no sorting)."""
+    terms = [t for t in (q or "").lower().split() if t]
+    vmin_f = float(vmin) if vmin not in ("", None) else None
+    vmax_f = float(vmax) if vmax not in ("", None) else None
+    out = []
+    for r in view_rows():
+        if kind and r["kind"] != kind:
+            continue
+        if agency and r["agency"] != agency:
+            continue
+        if cat and r["cat"] != cat:
+            continue
+        if dfrom and r["date"] < dfrom:
+            continue
+        if dto and r["date"] > dto:
+            continue
+        if vmin_f is not None or vmax_f is not None:
+            if r["value"] is None:
+                continue
+            if vmin_f is not None and r["value"] < vmin_f:
+                continue
+            if vmax_f is not None and r["value"] > vmax_f:
+                continue
+        if any(term not in r["hay"] for term in terms):
+            continue
+        out.append(r)
+    return {
+        "total": len(out),
+        "byKind": {k: sum(1 for r in out if r["kind"] == k) for k in VIEW_KINDS},
+        "agencies": len({r["agency"] for r in out}),
+        "rows": out,
+    }
