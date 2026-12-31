@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<meta name="description" content="Searchable offline archive of Singapore government public data: data.gov.sg dataset catalogue, GeBIZ contract awards, state property tenders, and MOF budget and expenditure lines.">
+<style>
+:root{--bg:#0d0f12;--card:#161920;--line:#242830;--txt:#e0e6ed;--dim:#8b949e;--gold:#e5c07b;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--info:#58a6ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:20;background:rgba(13,15,18,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 20px}
+h1{margin:0 0 4px;font-size:19px;font-weight:600;letter-spacing:-.01em}
+.sub{color:var(--dim);font-size:12.5px}
+.sub a{color:var(--gold)}
+.controls{display:grid;grid-template-columns:minmax(180px,2fr) repeat(4,minmax(110px,1fr));gap:10px;margin-top:12px}
+.controls .num{width:100%}
+input,select,button{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:8px 11px;font:inherit;font-size:13px;min-width:0}
+input:focus,select:focus,button:focus{outline:none;border-color:var(--gold)}
+input::placeholder{color:var(--dim)}
+button{cursor:pointer}
+button:hover{border-color:var(--gold)}
+button:disabled{opacity:.4;cursor:default}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 12px;font-size:12px;color:var(--dim)}
+.stat b{color:var(--txt);font-weight:600}
+main{padding:18px 20px 20px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);color:var(--dim);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;position:sticky;top:0;background:var(--bg)}
+td{padding:8px 10px;border-bottom:1px solid #1b1e24;vertical-align:top}
+tr:hover td{background:#181c22}
+.name{font-weight:500}
+.name a{color:inherit;text-decoration:none}
+.name a:hover{text-decoration:underline;color:var(--gold)}
+.sub2{color:var(--dim);font-size:11.5px;margin-top:2px;overflow-wrap:anywhere}
+.agency{color:var(--dim);font-size:12px}
+.tag{display:inline-block;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.t-CSV{background:#1f3a2a;color:#56d364}.t-GEOJSON{background:#1c2f4a;color:#79c0ff}
+.t-XLSX{background:#3a2a1f;color:#e3b341}.t-API{background:#2a1f3a;color:#d2a8ff}
+.t-PDF{background:#3a1f1f;color:#ff7b72}
+.k-dataset{background:#1f2a33;color:#79c0ff}
+.k-contract{background:#1f3a2a;color:#56d364}
+.k-tender{background:#2a2416;color:#e3b341}
+.k-budget{background:#2f1f3a;color:#d2a8ff}
+.k-deprecated{background:#3a1f1f;color:#ff7b72}
+.age,.date,.val{font-size:12px;white-space:nowrap}
+.val{font-variant-numeric:tabular-nums}
+.a-ok{color:var(--ok)}.a-warn{color:var(--warn)}.a-bad{color:var(--bad)}.a-none{color:var(--dim)}
+.pager{display:flex;gap:10px;align-items:center;margin:16px 0 6px;color:var(--dim);font-size:12.5px}
+.empty{padding:30px 10px;color:var(--dim)}
+footer{padding:20px;border-top:1px solid var(--line);color:var(--dim);font-size:12px;line-height:1.7}
+footer ul{margin:6px 0 0;padding-left:18px}
+footer a{color:var(--gold)}
+code{background:var(--card);padding:1px 5px;border-radius:4px;font-size:11.5px}
+@media(max-width:900px){.controls{grid-template-columns:1fr 1fr}table{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>SG Government Data Archive — offline mirror</h1>
+  <div class="sub">__SUBTITLE__</div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search title, agency, supplier, reference…" autocomplete="off">
+    <select id="kind" aria-label="Collection"><option value="">All collections</option></select>
+    <select id="agency" aria-label="Agency"><option value="">All agencies</option></select>
+    <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+    <select id="sort" aria-label="Sort order">
+      <option value="date-desc">Newest first</option>
+      <option value="date-asc">Oldest first</option>
+      <option value="value-desc">Value high→low</option>
+      <option value="value-asc">Value low→high</option>
+      <option value="title-asc">Title A–Z</option>
+      <option value="agency-asc">Agency A–Z</option>
+    </select>
+    <input id="dfrom" type="date" aria-label="Date from" title="Date from">
+    <input id="dto" type="date" aria-label="Date to" title="Date to">
+    <input id="vmin" class="num" type="number" min="0" step="any" inputmode="decimal" placeholder="Min value (SGD)" aria-label="Minimum value in SGD">
+    <input id="vmax" class="num" type="number" min="0" step="any" inputmode="decimal" placeholder="Max value (SGD)" aria-label="Maximum value in SGD">
+  </div>
+  <div class="stats" id="stats" aria-live="polite"></div>
+</header>
+<main>
+  <table id="tbl">
+    <thead><tr><th>Title</th><th>Collection</th><th>Agency</th><th>Category</th><th>Date</th><th>Value</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="pager">
+    <button id="prev" type="button">← Prev</button>
+    <span id="pinfo"></span>
+    <button id="next" type="button">Next →</button>
+  </div>
+</main>
+<footer>
+  <b>Attribution.</b> Contains information from data.gov.sg datasets accessed on __SNAPSHOT__ from the Government of Singapore, made available under the terms of the Singapore Open Data Licence version 1.0 (<a href="https://data.gov.sg/open-data-licence">data.gov.sg/open-data-licence</a>).
+  <ul>__SOURCE_LIST__</ul>
+  This is an independent archive; it is not endorsed by, affiliated with, or officially connected to the Government of Singapore or GovTech.<br>
+  <b>Snapshot.</b> __SNAPSHOT__ · <b>API.</b> <code>GET https://api-production.data.gov.sg/v2/public/api/datasets?page=N</code> · metadata <code>/v2/public/api/datasets/{id}/metadata</code> · download <code>api-open.data.gov.sg/v1/public/api/datasets/{id}/initiate-download</code>
+</footer>
+<script>
+__PAYLOAD__
+
+(function () {
+  "use strict";
+  var PAGE_SIZE = 100;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Unified row view. Dataset rows: [id,name,agency,fmt,updated,age,covStart,covEnd,deprecated]
+  // Record rows: [kind,title,agency,cat,date,value,unit,party,ref,note]
+  var ROWS = [];
+  D.forEach(function (d) {
+    ROWS.push({
+      kind: "dataset", title: d[1], agency: AG[d[2]], cat: CAT[d[3]],
+      date: (d[4] || "").slice(0, 10), value: null, unit: "", party: "", ref: d[0],
+      note: "", age: d[5], covStart: d[6] || "", covEnd: d[7] || "", id: d[0],
+      deprecated: !!d[8]
+    });
+  });
+  R.forEach(function (r) {
+    ROWS.push({
+      kind: KINDS[r[0]], title: r[1], agency: AG[r[2]], cat: CAT[r[3]],
+      date: r[4] || "", value: r[5], unit: UNITS[r[6]], party: r[7] || "", ref: r[8] || "",
+      note: NOTE[r[9]] || "", age: null, covStart: "", covEnd: "", id: "",
+      deprecated: false
+    });
+  });
+  ROWS.forEach(function (r) {
+    r.hay = [r.title, r.agency, r.cat, r.party, r.ref, r.note].join(" ").toLowerCase();
+  });
+
+  var KIND_LABEL = {
+    dataset: "Datasets", contract: "Contract awards", tender: "Tenders", budget: "Budget lines"
+  };
+
+  // Kind select
+  KINDS.forEach(function (k) {
+    var o = document.createElement("option");
+    o.value = k;
+    o.textContent = KIND_LABEL[k] + " (" + (META.byKind[k] || 0).toLocaleString() + ")";
+    $("kind").appendChild(o);
+  });
+  // Agency select (AG is already sorted)
+  AG.forEach(function (a) {
+    var o = document.createElement("option");
+    o.value = a;
+    o.textContent = a;
+    $("agency").appendChild(o);
+  });
+  // Category select with counts
+  var catCounts = {};
+  ROWS.forEach(function (r) { catCounts[r.cat] = (catCounts[r.cat] || 0) + 1; });
+  CAT.forEach(function (c) {
+    var o = document.createElement("option");
+    o.value = c;
+    o.textContent = c + " (" + (catCounts[c] || 0).toLocaleString() + ")";
+    $("cat").appendChild(o);
+  });
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c];
+    });
+  }
+
+  function money(v) {
+    var a = Math.abs(v), s;
+    if (a >= 1e9) s = "S$" + (a / 1e9).toFixed(2) + "B";
+    else if (a >= 1e6) s = "S$" + (a / 1e6).toFixed(2) + "M";
+    else s = "S$" + a.toLocaleString("en-SG", { maximumFractionDigits: 0 });
+    return (v < 0 ? "−" : "") + s;
+  }
+
+  function ageLabel(a) {
+    if (a == null) return '<span class="a-none">unknown</span>';
+    if (a <= 30) return '<span class="a-ok">' + a + "d</span>";
+    if (a <= 90) return '<span class="a-ok">' + a + "d</span>";
+    if (a <= 365) return '<span class="a-warn">' + Math.round(a / 30) + "mo</span>";
+    if (a <= 730) return '<span class="a-warn">' + (a / 365).toFixed(1) + "y</span>";
+    return '<span class="a-bad">' + (a / 365).toFixed(1) + "y</span>";
+  }
+
+  function titleCell(r) {
+    var body;
+    if (r.kind === "dataset") {
+      if (/^[A-Za-z0-9_]+$/.test(r.id)) {
+        body = '<a href="https://data.gov.sg/datasets/' + esc(r.id) + '/view" target="_blank" rel="noopener">' + esc(r.title) + "</a>";
+      } else {
+        body = esc(r.title);
+      }
+      if (r.covStart || r.covEnd) {
+        body += '<div class="sub2">coverage ' + esc((r.covStart || "?").slice(0, 10)) + " → " + esc((r.covEnd || "?").slice(0, 10)) + "</div>";
+      }
+      if (r.deprecated) {
+        body += ' <span class="tag k-deprecated">deprecated</span>';
+      }
+      return body;
+    }
+    var bits = [];
+    if (r.ref) bits.push(r.ref);
+    if (r.party) bits.push(r.party);
+    if (r.note) bits.push(r.note);
+    body = esc(r.title);
+    if (bits.length) body += '<div class="sub2">' + bits.map(esc).join(" · ") + "</div>";
+    return body;
+  }
+
+  var state = { page: 0, rows: [] };
+
+  function filters() {
+    return {
+      q: $("q").value.toLowerCase().trim().split(/\s+/).filter(Boolean),
+      kind: $("kind").value,
+      agency: $("agency").value,
+      cat: $("cat").value,
+      dfrom: $("dfrom").value,
+      dto: $("dto").value,
+      vmin: $("vmin").value === "" ? null : Number($("vmin").value),
+      vmax: $("vmax").value === "" ? null : Number($("vmax").value),
+      sort: $("sort").value
+    };
+  }
+
+  function apply() {
+    var f = filters();
+    var valActive = f.vmin != null || f.vmax != null;
+    var out = ROWS.filter(function (r) {
+      if (f.kind && r.kind !== f.kind) return false;
+      if (f.agency && r.agency !== f.agency) return false;
+      if (f.cat && r.cat !== f.cat) return false;
+      if (f.dfrom && r.date < f.dfrom) return false;
+      if (f.dto && r.date > f.dto) return false;
+      if (valActive) {
+        if (r.value == null) return false;
+        if (f.vmin != null && r.value < f.vmin) return false;
+        if (f.vmax != null && r.value > f.vmax) return false;
+      }
+      for (var i = 0; i < f.q.length; i++) {
+        if (r.hay.indexOf(f.q[i]) === -1) return false;
+      }
+      return true;
+    });
+    out.sort(function (a, b) {
+      switch (f.sort) {
+        case "date-asc": return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+        case "value-desc": return (b.value == null ? -Infinity : b.value) - (a.value == null ? -Infinity : a.value);
+        case "value-asc": return (a.value == null ? Infinity : a.value) - (b.value == null ? Infinity : b.value);
+        case "title-asc": return a.title.localeCompare(b.title);
+        case "agency-asc": return a.agency.localeCompare(b.agency) || a.title.localeCompare(b.title);
+        default: return a.date > b.date ? -1 : a.date < b.date ? 1 : 0;
+      }
+    });
+    state.rows = out;
+    state.page = 0;
+    render();
+  }
+
+  function render() {
+    var out = state.rows;
+    var pages = Math.max(1, Math.ceil(out.length / PAGE_SIZE));
+    if (state.page >= pages) state.page = pages - 1;
+    var start = state.page * PAGE_SIZE;
+    var slice = out.slice(start, start + PAGE_SIZE);
+
+    $("rows").innerHTML = slice.map(function (r) {
+      var valueCell = r.value == null ? '<span class="a-none">—</span>'
+        : money(r.value) + (r.unit === "SGD/month" ? '<span class="a-none">/mo</span>' : "");
+      var dateCell = r.kind === "dataset" ? r.date + " " + ageLabel(r.age) : esc(r.date || "—");
+      return "<tr>" +
+        '<td class="name">' + titleCell(r) + "</td>" +
+        '<td><span class="tag k-' + esc(r.kind) + '">' + esc(KIND_LABEL[r.kind] || r.kind) + "</span></td>" +
+        '<td class="agency">' + esc(r.agency) + "</td>" +
+        '<td class="agency">' + esc(r.cat) + "</td>" +
+        '<td class="date">' + dateCell + "</td>" +
+        '<td class="val">' + valueCell + "</td>" +
+        "</tr>";
+    }).join("") || '<tr><td colspan="6" class="empty">No records match these filters.</td></tr>';
+
+    var counts = { dataset: 0, contract: 0, tender: 0, budget: 0 };
+    out.forEach(function (r) { counts[r.kind] += 1; });
+    var agenciesSeen = new Set(out.map(function (r) { return r.agency; }));
+    $("stats").innerHTML =
+      '<span class="stat"><b>' + out.length.toLocaleString() + "</b> matching</span>" +
+      '<span class="stat"><b>' + counts.dataset.toLocaleString() + "</b> datasets</span>" +
+      '<span class="stat"><b>' + counts.contract.toLocaleString() + "</b> contract awards</span>" +
+      '<span class="stat"><b>' + counts.tender.toLocaleString() + "</b> tenders</span>" +
+      '<span class="stat"><b>' + counts.budget.toLocaleString() + "</b> budget lines</span>" +
+      '<span class="stat"><b>' + agenciesSeen.size.toLocaleString() + "</b> agencies</span>" +
+      '<span class="stat"><b>' + META.records.toLocaleString() + "</b> records in archive</span>";
+
+    if (out.length) {
+      $("pinfo").textContent = "Showing " + (start + 1).toLocaleString() + "–" +
+        Math.min(start + PAGE_SIZE, out.length).toLocaleString() + " of " + out.length.toLocaleString() +
+        " · page " + (state.page + 1).toLocaleString() + " of " + pages.toLocaleString();
+    } else {
+      $("pinfo").textContent = "No results";
+    }
+    $("prev").disabled = state.page === 0;
+    $("next").disabled = state.page >= pages - 1;
+  }
+
+  ["q", "kind", "agency", "cat", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
+    $(id).addEventListener("input", apply);
+  });
+  $("prev").addEventListener("click", function () { if (state.page > 0) { state.page -= 1; render(); } });
+  $("next").addEventListener("click", function () { state.page += 1; render(); });
+
+  apply();
+})();
+</script>
+</body>
+</html>

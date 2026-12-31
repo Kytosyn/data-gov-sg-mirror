@@ -15,17 +15,33 @@ Licence.
 
 | Item | State |
 |---|---|
-| Files | `index.html` (1.37 MB, data + UI in one file), `catalogue.json` (4,665 records), `refresh.py`, `README.md` |
-| History | 1 commit (`4797de7`), branch `master` |
-| Tests | none |
-| Deploy | none — no `vercel.json`, no Vercel project, no Vercel CLI on the host |
-| Docs | README only; no `docs/`, no LICENSE/NOTICE, no data dictionary |
-| Live API | reachable: `api-production.data.gov.sg/v2/public/api/datasets?page=1` → 200, **563 pages / 5,628 datasets** (vs 4,665 in the snapshot) |
+| Files | `index.html` (5.3 MB, data + UI in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `README.md`, `docs/` |
+| History | 3 commits (`4797de7` mirror, `9ff5fea` roadmap, MVP) on `master` |
+| Tests | none yet (stage 2) |
+| Deploy | none — stage 3; no Vercel CLI on the host |
+| Docs | README, `docs/ROADMAP.md`, `docs/AUDIT.md`; no LICENSE/NOTICE, no data dictionary yet |
+| Live API | reachable: `api-production.data.gov.sg/v2/public/api/datasets?page=1` → 200, **563 pages / 5,628 datasets** on 1 Jan 2027 (snapshot 2027-01-01 now matches this) |
 
-Data facts re-computed from the repo (all match README unless noted): formats CSV
-4,048 / GEOJSON 566 / XLSX 27 / API 22 / PDF 2; 1,828 datasets (39.2%) older than
-2 years at the snapshot date; 50 duplicate names; 74 agencies, SingStat 2,314
-(49.6%); 535 records with an empty description.
+Data facts re-computed from the 2027-01-01 snapshot are in `docs/AUDIT.md` §B (the
+2026-11-06 figures quoted in the first draft of this roadmap described the old
+snapshot: 4,665 datasets, 1,828 >2y, 52 duplicate rows/50 names, SingStat 2,314).
+`AUDIT.md` §A also corrects two roadmap errors: `catalogue.json` does carry
+`coverageStart`/`coverageEnd`, and the live listing returns them too (so no
+per-dataset metadata calls are needed for a rebuild).
+
+## Stage 1 (MVP) outcome — 1 Jan 2027
+
+Done (card `t_2cb33529`, details in `docs/AUDIT.md` §E): reproducible pipeline
+(`refresh.py` → `data/<date>/` → `build.py` → `index.html`, byte-identical on
+re-run, `build.py --check`), refreshed snapshot `data/2027-01-01` (5,628 datasets),
+and the mandate's scope gap closed with row-level public money records: 17,825
+contract awards and 639 no-award tenders (GeBIZ), 589 state property tenders (SLA),
+1,560 budget lines (MOF expenditure + fiscal position) — 20,613 records in one
+searchable table with agency, category, date-range and SGD value filters, sorting
+and 100-row paging.
+
+Gaps below marked **fixed in MVP** are closed or materially reduced; the rest
+carry into stage 2+.
 
 ## Current gaps
 
@@ -33,16 +49,16 @@ Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
 
 | # | Gap | Evidence | Pri |
 |---|---|---|---|
-| G1 | **The build is not reproducible.** `refresh.py` pulls `catalogue.json` (listing endpoint only) and then prints "now regenerate index.html from catalogue.json" — nothing regenerates the HTML. Also `index.html`'s embedded `DATA` carries `covStart`/`covEnd`, which do not exist in `catalogue.json` (they come from the per-dataset `/metadata` endpoint), so the explorer cannot be rebuilt from the repo as it stands. | `refresh.py:40-45`; embedded record keys vs `catalogue.json` keys | P0 |
-| G2 | **Snapshot is stale and unversioned.** Live listing reports 563 pages / 5,628 datasets (1 Jan 2027) vs 467 pages / 4,665 at snapshot 2026-11-06 — a ~20% growth in 8 weeks. The live listing also now returns an `isDeprecated` field the snapshot does not carry (schema drift). Only one snapshot exists; no dated archive. | live API page 1 probe; `catalogue.json` keys | P0 |
+| G1 | **The build is not reproducible.** `refresh.py` pulled `catalogue.json` and then printed "now regenerate index.html from catalogue.json" — nothing regenerated the HTML. (Audit correction: `catalogue.json` does carry `coverageStart`/`coverageEnd`, so only the build step was missing, not the data.) **Fixed in MVP:** `build.py` rebuilds `index.html` byte-identically; `build.py --check` verifies it. | `refresh.py:40-45`; `docs/AUDIT.md` §A | P0 |
+| G2 | **Snapshot is stale and unversioned.** Live listing reports 563 pages / 5,628 datasets on 1 Jan 2027 vs 467 pages / 4,665 at snapshot 2026-11-06 (+982 added, −19 removed), and the live listing also returns `coverageStart`/`coverageEnd` and `isDeprecated` (158 true) which the old snapshot lacked. **Fixed in MVP (partly):** `data/2027-01-01/` snapshot committed and built; `refresh.py` writes dated `data/<date>/` snapshots. Scheduled cadence + snapshot diff remain backlog. | live API probe; `data/2027-01-01/manifest.json` | P0 |
 | G3 | **No tests.** No test suite, no data-integrity check, no assertion that README numbers match the data. | repo tree | P0 |
-| G4 | **README overclaims.** "Change history — ✅ snapshot-dated" describes a feature that does not exist in `index.html` (no history/diff view; "snapshot" appears once, in the header line). Also "29% missing both" coverage dates does not match the embedded data: 1,610 records (34.5%) have both `covStart` and `covEnd` empty. | `index.html` code section; `DATA` recount | P1 |
+| G4 | **README overclaims.** The old README claimed "Change history — ✅ snapshot-dated" (no such feature) and "29% missing both" coverage dates (actually 1,610 = 34.5%). **Fixed in MVP:** README rewritten from the 2027-01-01 snapshot, the change-history claim removed (listed as not yet), all figures recomputed (`docs/AUDIT.md` §A–B); change history / snapshot diff stays backlog. | `README.md`; `docs/AUDIT.md` §A | P1 |
 | G5 | **No deploy.** Nothing is published; the repo has no Vercel project in team `kytosyns-projects`. | `vercel` not installed; no `vercel.json` | P0 |
 | G6 | **Theme and accessibility.** Hard-coded dark palette only: no `prefers-color-scheme` (Eddy 30 Dec decision: follow device setting, dark default), no Kytosyn design-system tokens (v1.2), no `<label>`s on the 5 controls, no `aria-live` on the result count, no `theme-color`, no favicon/description/OG tags. | `index.html` counts: `prefers-color-scheme` 0, `aria-` 0, `<label` 0, `kyt-` 0 | P1 |
 | G7 | **Unescaped data interpolation.** Agency option list is built with `innerHTML` from raw dataset strings; `format` is interpolated into a class name unvalidated (`esc()` is only used for name/agency in rows). All values originate from the external API, so this is a hardening item, not a live exploit. | `index.html` script section | P1 |
-| G8 | **Explorer usability limits.** Default view truncates at 3,000 of 4,665 rows with only a text hint and no paging; search covers name + agency only (4,130 records have a description that is not searched; column metadata available from the API is unused); `covStart`/`covEnd` are embedded for all rows (262 KB of the 1.36 MB payload) but never displayed. | `index.html` `render()`; payload measurement | P1 |
+| G8 | **Explorer usability limits.** The old view truncated at 3,000 of 4,665 rows with only a text hint and no paging; search covered name + agency only; `covStart`/`covEnd` were embedded but never displayed. **Partly fixed in MVP:** 100-row paging over the whole 26,241-row archive, coverage dates rendered under the dataset title, descriptions searched for contract/tender rows, deprecated flag shown. Dataset description search and a full design pass are stage 5. | `index.html` `render()`; payload measurement | P1 |
 | G9 | **Licence/attribution hygiene.** Attribution is in README and page footer, but there is no `LICENSE`/`NOTICE` file and `catalogue.json` carries no retrieval date/licence field. | repo root | P1 |
-| G10 | **Mandate scope gap.** The mirror covers the data.gov.sg catalogue's *metadata* only. "Contracts, tenders, budgets" as data (GeBIZ tender notices, budget documents and other non-data.gov.sg sources) and archived dataset *contents* are not covered yet. | mandate vs repo | P2 |
+| G10 | **Mandate scope gap.** The mirror covered the data.gov.sg catalogue's *metadata* only. **Addressed in MVP:** row-level public money records archived from four data.gov.sg datasets and searchable in the same explorer — 17,825 contract awards + 639 no-award tenders (Government Procurement via GeBIZ), 589 state property tenders (SLA), 1,560 budget lines (MOF Total Expenditure + Fiscal Position) — with agency, category, date-range and SGD value filters. Not covered: dataset *downloads* (contents), and non-API sources (GeBIZ portal, budget PDFs) — backlog/Eddy decision. | `data/2027-01-01/sources/`; `docs/AUDIT.md` §C | P2 → done in MVP |
 
 ## Stages and acceptance checks
 

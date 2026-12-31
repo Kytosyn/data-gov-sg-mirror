@@ -1,0 +1,51 @@
+{
+  "catalogue": {
+    "file": "catalogue.json",
+    "pages": 563,
+    "records": 5628,
+    "sha256": "2062ed8813e57b3280edec3d85ac506c07f61b04eb21d52247fb2847d97fc8f6",
+    "url": "https://api-production.data.gov.sg/v2/public/api/datasets?page={page}"
+  },
+  "generatedBy": "refresh.py",
+  "licence": "Singapore Open Data Licence version 1.0",
+  "licenceUrl": "https://data.gov.sg/open-data-licence",
+  "snapshot": "2027-01-01",
+  "sources": {
+    "gebiz_procurement": {
+      "datasetId": "d_acde1106003906a75c3fa052592f2fcb",
+      "file": "sources/gebiz_procurement.csv",
+      "publisher": "Ministry of Finance",
+      "records": 18464,
+      "sha256": "cff64371cb6d84348fb05f23068e9287a8bba6d7e7cb049c10226dc7f6afa30e",
+      "title": "Government Procurement via GeBIZ",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_acde1106003906a75c3fa052592f2fcb/initiate-download"
+    },
+    "government_fiscal_position": {
+      "datasetId": "d_0f0800a6b2b4b391daffcd88b2cc97fd",
+      "file": "sources/government_fiscal_position.csv",
+      "publisher": "Ministry of Finance",
+      "records": 360,
+      "sha256": "fc8ac2bd90544f8bc891d1f7388aa419acad5f8d6b73803a7d61757d2f44d61a",
+      "title": "Government Fiscal Position",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/initiate-download"
+    },
+    "government_total_expenditure": {
+      "datasetId": "d_00f95040967791729d51bd7cd6af2355",
+      "file": "sources/government_total_expenditure.csv",
+      "publisher": "Ministry of Finance",
+      "records": 1200,
+      "sha256": "7dde5575379624efd391e3eb3dcef297aa5f6a98499b9ccd5722d0b4d891dd2b",
+      "title": "Government Total Expenditure",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_00f95040967791729d51bd7cd6af2355/initiate-download"
+    },
+    "sla_tender_results": {
+      "datasetId": "d_2057d332317dd0d045e392fe4e9aca57",
+      "file": "sources/sla_tender_results.csv",
+      "publisher": "Singapore Land Authority",
+      "records": 589,
+      "sha256": "f17a47634c7b8e4d2c9fb659402fa88d106f3f71723b96b7c5179a7d97ab9ca3",
+      "title": "SLA Tender and Bidding Results Information",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_2057d332317dd0d045e392fe4e9aca57/initiate-download"
+    }
+  }
+}
