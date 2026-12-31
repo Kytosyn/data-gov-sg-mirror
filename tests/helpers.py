@@ -171,6 +171,8 @@ def make_fixture_snapshot(dirpath: str, datasets=None, source_rows=None) -> str:
 HOSTILE_NAME = 'Bad <img src=x onerror="window.__xss=1"> & "quoted" </script><script>window.__xss=9</script>'
 HOSTILE_AGENCY = 'Agency <b>bold</b> & "co"'
 HOSTILE_DATE = '<img src=y onerror="window.__xss=2">'
+HOSTILE_DESC = 'Description <img src=d onerror="window.__xss=4"> & "dq" glossarytoken </script><script>window.__xss=13</script>'
+HOSTILE_FORMAT = '<b>fmt</b>'
 
 
 def make_hostile_snapshot(base_dir: str) -> str:
@@ -180,10 +182,12 @@ def make_hostile_snapshot(base_dir: str) -> str:
         dataset_record(
             "d_evil0001", HOSTILE_NAME, agency=HOSTILE_AGENCY, updated=HOSTILE_DATE,
             coverageStart='<svg onload="window.__xss=3">', coverageEnd="<b>end</b>",
-            isDeprecated=True,
+            isDeprecated=True, description=HOSTILE_DESC, format=HOSTILE_FORMAT,
         ),
-        dataset_record("<b id=z>", "Dataset With Hostile ID", agency=HOSTILE_AGENCY),
-        dataset_record("d_00000000000000000000000000000003", "Sample Dataset Three"),
+        dataset_record("<b id=z>", "Dataset With Hostile ID", agency=HOSTILE_AGENCY,
+                       description="plain description for search"),
+        dataset_record("d_00000000000000000000000000000003", "Sample Dataset Three",
+                       description="third description"),
     ]
     source_rows = {
         "gebiz_procurement": [
@@ -255,6 +259,21 @@ def extract_payload(html: str) -> dict:
 # test can compare real DOM output against numbers computed in Python.
 
 
+def fresh_bucket(age) -> str:
+    """Dataset freshness bucket, mirroring FRESH in templates/explorer.html."""
+    if age is None:
+        return ""
+    if age <= 30:
+        return "fresh"
+    if age <= 90:
+        return "recent"
+    if age <= 365:
+        return "aging"
+    if age <= 730:
+        return "old"
+    return "stale"
+
+
 def view_rows() -> list:
     snap = snapshot()
     rows = []
@@ -262,23 +281,25 @@ def view_rows() -> list:
         rows.append({
             "kind": "dataset", "title": d["name"], "agency": d["agency"], "cat": d["category"],
             "date": (d["updated"] or "")[:10], "value": None, "unit": "", "party": "",
-            "ref": d["id"], "note": "",
+            "ref": d["id"], "note": "", "desc": d["description"], "age": d["age"],
+            "fresh": fresh_bucket(d["age"]),
         })
     for r in snap["records"]:
         rows.append({
             "kind": r["kind"], "title": r["title"], "agency": r["agency"], "cat": r["category"],
             "date": r["date"], "value": r["value"], "unit": r["unit"], "party": r["party"],
-            "ref": r["ref"], "note": r["note"],
+            "ref": r["ref"], "note": r["note"], "desc": "", "age": None, "fresh": "",
         })
     for row in rows:
         row["hay"] = " ".join([
-            row["title"], row["agency"], row["cat"], row["party"], row["ref"], row["note"],
+            row["title"], row["agency"], row["cat"], row["party"], row["ref"], row["note"], row["desc"],
         ]).lower()
     return rows
 
 
 def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = "",
-                    dfrom: str = "", dto: str = "", vmin: str = "", vmax: str = "") -> dict:
+                    fresh: str = "", dfrom: str = "", dto: str = "",
+                    vmin: str = "", vmax: str = "") -> dict:
     """Counts the explorer should show for these filter values (no sorting)."""
     terms = [t for t in (q or "").lower().split() if t]
     vmin_f = float(vmin) if vmin not in ("", None) else None
@@ -286,6 +307,8 @@ def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = ""
     out = []
     for r in view_rows():
         if kind and r["kind"] != kind:
+            continue
+        if fresh and r["fresh"] != fresh:
             continue
         if agency and r["agency"] != agency:
             continue
@@ -357,6 +380,12 @@ UI_QUERIES = [
     ("budget_ge_1bn", {"kind": "budget", "vmin": "1000000000"}),
     ("date_range_budget", {"kind": "budget", "dfrom": "2020-01-01", "dto": "2025-12-31"}),
     ("search_and_filter", {"q": "singapore", "kind": "dataset", "cat": "CSV"}),
+    # Description search: "glossary" matches 9 dataset descriptions and 0 rows
+    # on the pre-Polish haystack (title/agency/category/party/ref/note).
+    ("search_description_glossary", {"q": "glossary"}),
+    ("search_description_glossary_datasets", {"q": "glossary", "kind": "dataset"}),
+    ("fresh_fresh", {"fresh": "fresh"}),
+    ("fresh_stale_datasets", {"kind": "dataset", "fresh": "stale"}),
     ("empty", {"q": "zzzz-no-such-record-xyz"}),
 ]
 
@@ -397,13 +426,27 @@ def full_ui_expectations() -> dict:
     assert by_name["kind_contract"]["total"] == meta["byKind"]["contract"]
     assert by_name["state_property_asc"]["total"] == 589
     assert by_name["state_property_asc"]["numeric"] == 521
+    # Description search is real: the term only appears in dataset descriptions.
+    assert by_name["search_description_glossary"]["total"] == 9
+    assert by_name["search_description_glossary"]["total"] == \
+        by_name["search_description_glossary_datasets"]["total"]
+    # Freshness buckets (README age table): 449 / 2,769 / 719 / 342 / 1,349.
+    assert by_name["fresh_fresh"]["total"] == 449
+    assert by_name["fresh_stale_datasets"]["total"] == 1349
     assert by_name["empty"]["total"] == 0
 
+    freshness = {key: expected_filter(fresh=key)["total"]
+                 for key in ("fresh", "recent", "aging", "old", "stale")}
+    assert sum(freshness.values()) == meta["datasets"]
+
     catalogue = snapshot()["catalogue"]
-    dataset = next(r for r in catalogue if r.get("coverageStart") and r.get("coverageEnd"))
+    dataset = next(r for r in catalogue if r.get("coverageStart") and r.get("coverageEnd")
+                   and (r.get("description") or "").strip())
     assert expected_filter(q=dataset["datasetId"], kind="dataset")["total"] == 1
     deprecated = next(r for r in catalogue if r.get("isDeprecated"))
     assert expected_filter(q=deprecated["datasetId"], kind="dataset")["total"] == 1
+    description = re.sub(r"\s+", " ", dataset.get("description") or "").strip()
+    shown = description if len(description) <= 280 else description[:279] + "\u2026"
 
     return {
         "meta": meta,
@@ -411,9 +454,12 @@ def full_ui_expectations() -> dict:
         "categories": payload["CAT"],
         "initialMatching": initial_matching,
         "queries": queries,
+        "freshness": freshness,
         "dataset": {
             "id": dataset["datasetId"], "name": dataset["name"],
             "covStart": dataset["coverageStart"], "covEnd": dataset["coverageEnd"],
+            "format": dataset["format"],
+            "description": shown, "descriptionFull": description,
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
     }

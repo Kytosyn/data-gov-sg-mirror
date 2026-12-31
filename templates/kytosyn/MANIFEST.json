@@ -1,0 +1,67 @@
+{
+  "design_system": "/home/hermes/kytosyn-design-system",
+  "design_system_commit": "14da3753510b972f3d6a5cdc9a66117ae27a085b",
+  "tokens_version": "1.3.0",
+  "note": "Copied verbatim from the shared design system. Do not edit; re-run sync_design.py.",
+  "files": {
+    "fonts/FiraCode-OFL.txt": {
+      "sha256": "926041dac670e6922505e35ac1661a4e8d20f1ffeabbbcb5edb5544370702369",
+      "source": "brand/fonts/FiraCode-OFL.txt",
+      "source_sha256": "926041dac670e6922505e35ac1661a4e8d20f1ffeabbbcb5edb5544370702369"
+    },
+    "fonts/FiraCode[wght].woff2": {
+      "sha256": "640200e2bf8b87c090ba022590aff14336bf27883172cf5de1e997e45eac27b8",
+      "source": "brand/fonts/FiraCode[wght].woff2",
+      "source_sha256": "640200e2bf8b87c090ba022590aff14336bf27883172cf5de1e997e45eac27b8"
+    },
+    "fonts/FiraSans-Bold.woff2": {
+      "sha256": "c49127ca568748380b4eaf5547278569bdbcabc0af77cc16fb199c327d6e493e",
+      "source": "brand/fonts/FiraSans-Bold.woff2",
+      "source_sha256": "c49127ca568748380b4eaf5547278569bdbcabc0af77cc16fb199c327d6e493e"
+    },
+    "fonts/FiraSans-Medium.woff2": {
+      "sha256": "ae65f7574a1725d9a040522c755946d0dfd4771b675021a1e13f69baff66c8ea",
+      "source": "brand/fonts/FiraSans-Medium.woff2",
+      "source_sha256": "ae65f7574a1725d9a040522c755946d0dfd4771b675021a1e13f69baff66c8ea"
+    },
+    "fonts/FiraSans-Regular.woff2": {
+      "sha256": "7bbc7ed2c7155ce84ab4f78a3673447dec253d8cadf165cf3e26047152338d14",
+      "source": "brand/fonts/FiraSans-Regular.woff2",
+      "source_sha256": "7bbc7ed2c7155ce84ab4f78a3673447dec253d8cadf165cf3e26047152338d14"
+    },
+    "fonts/FiraSans-SemiBold.woff2": {
+      "sha256": "897aa03d7ff79ed61731a4213cf014f65f9a8b1b118892eca4ecaf47f26f6a56",
+      "source": "brand/fonts/FiraSans-SemiBold.woff2",
+      "source_sha256": "897aa03d7ff79ed61731a4213cf014f65f9a8b1b118892eca4ecaf47f26f6a56"
+    },
+    "fonts/OFL.txt": {
+      "sha256": "8f24842e9174beda18a556c2ae7d54f5dc444340c19a3a9ef77e23bca366adbd",
+      "source": "brand/fonts/OFL.txt",
+      "source_sha256": "8f24842e9174beda18a556c2ae7d54f5dc444340c19a3a9ef77e23bca366adbd"
+    },
+    "fonts/SOURCE.txt": {
+      "sha256": "38bbdcc7456c047d1ba630f4d01c4de9e8c7e12ff14579c4a23ab861f7605347",
+      "source": "brand/fonts/SOURCE.txt",
+      "source_sha256": "38bbdcc7456c047d1ba630f4d01c4de9e8c7e12ff14579c4a23ab861f7605347"
+    },
+    "kytosyn-components.css": {
+      "sha256": "7ab8774d1e479e941ec518bd2ac36952ee1f65d1b299c235f1a76005ee7876cb",
+      "source": "kytosyn-components.css",
+      "source_sha256": "7ab8774d1e479e941ec518bd2ac36952ee1f65d1b299c235f1a76005ee7876cb"
+    },
+    "tokens.css": {
+      "sha256": "6b2c458996ea38666c2924e724f22b8e54deabdd2e89ef8841ec29e74b6d6657",
+      "source": "tokens.css",
+      "source_sha256": "6b2c458996ea38666c2924e724f22b8e54deabdd2e89ef8841ec29e74b6d6657"
+    },
+    "tokens.json": {
+      "sha256": "49b63c0419f8e1742bf711b086a3aef73b30cea3c6d64167a58442c613ea6e3d",
+      "source": "tokens.json",
+      "source_sha256": "49b63c0419f8e1742bf711b086a3aef73b30cea3c6d64167a58442c613ea6e3d"
+    }
+  },
+  "product_owned": [
+    "templates/explorer.css",
+    "templates/explorer.html"
+  ]
+}

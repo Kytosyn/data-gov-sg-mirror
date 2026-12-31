@@ -202,7 +202,7 @@ function parseCount(text) {
 
 async function setFilters(page, filters) {
   const merged = Object.assign({
-    q: "", kind: "", agency: "", cat: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    q: "", kind: "", agency: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
   }, filters || {});
   await page.evaluate(`(() => {
     const values = ${JSON.stringify(merged)};
@@ -213,6 +213,27 @@ async function setFilters(page, filters) {
     }
     document.getElementById("q").dispatchEvent(new Event("input", { bubbles: true }));
     return true;
+  })()`);
+}
+
+// Apply a filter state and time the synchronous filter+sort+render work
+// (performance.now() around the input event, same task, so paint is excluded).
+async function timeFilters(page, filters) {
+  const merged = Object.assign({
+    q: "", kind: "", agency: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+  }, filters || {});
+  return page.evaluate(`(() => {
+    const values = ${JSON.stringify(merged)};
+    for (const [id, value] of Object.entries(values)) {
+      const el = document.getElementById(id);
+      if (!el) throw new Error("missing control #" + id);
+      el.value = value;
+    }
+    const t0 = performance.now();
+    document.getElementById("q").dispatchEvent(new Event("input", { bubbles: true }));
+    const rows = document.querySelectorAll("#rows tr").length;
+    const t1 = performance.now();
+    return { ms: t1 - t0, rows };
   })()`);
 }
 
@@ -298,6 +319,117 @@ async function runFull(page, expect, checks, obs) {
   checks.add("category options match payload CAT",
     JSON.stringify(options.catValues.slice(1)) === JSON.stringify(expect.categories), options.cat.length);
 
+  // -- accessibility markup, metadata and fonts ------------------------------
+  const markup = await page.evaluate(`(() => {
+    const ids = ["q","kind","agency","cat","fresh","sort","dfrom","dto","vmin","vmax","prev","next"];
+    const controls = ids.map((id) => {
+      const el = document.getElementById(id);
+      return {
+        id, exists: !!el,
+        labels: el && el.labels ? el.labels.length : 0,
+        ariaLabel: el ? (el.getAttribute("aria-label") || "") : "",
+        text: el ? (el.textContent || "").trim() : "",
+      };
+    });
+    const stats = document.getElementById("stats");
+    const table = document.getElementById("tbl");
+    const caption = table ? table.querySelector("caption") : null;
+    const contentOf = (sel, attr) => {
+      const el = document.querySelector(sel);
+      return el ? el.getAttribute(attr) : "";
+    };
+    const icon = document.querySelector('link[rel="icon"]');
+    return {
+      controls,
+      statsLive: stats ? stats.getAttribute("aria-live") : null,
+      statsRole: stats ? stats.getAttribute("role") : null,
+      caption: caption ? caption.textContent.trim() : "",
+      scopedHeaders: document.querySelectorAll("#tbl thead th[scope='col']").length,
+      lang: document.documentElement.getAttribute("lang") || "",
+      themeColor: contentOf('meta[name="theme-color"]', "content"),
+      description: contentOf('meta[name="description"]', "content"),
+      ogTitle: contentOf('meta[property="og:title"]', "content"),
+      favicon: icon ? icon.getAttribute("href") : "",
+      hasThemeAttr: document.documentElement.hasAttribute("data-theme"),
+      themeToggles: Array.from(document.querySelectorAll("button, input[type=button], [role=switch]"))
+        .filter((b) => /theme|dark mode|light mode/i.test((b.textContent || "") + " " + (b.getAttribute("aria-label") || ""))).length,
+      fontFamily: getComputedStyle(document.body).fontFamily,
+    };
+  })()`);
+  obs.markup = markup;
+  const unnamed = markup.controls.filter((c) => !c.exists || (!(c.labels >= 1) && !c.ariaLabel && !c.text));
+  checks.add("every control exists with an accessible name", unnamed.length === 0, JSON.stringify(unnamed));
+  const named = markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel || c.text);
+  checks.equal("all 12 controls have an accessible name", named.length, 12);
+  checks.add("form controls are labelled with label[for] or aria-label",
+    markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).length >= 10,
+    markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).map((c) => c.id).join(","));
+  checks.add("result count is a polite live region", markup.statsLive === "polite" && markup.statsRole === "status",
+    markup.statsLive + "/" + markup.statsRole);
+  checks.add("table has a caption and scoped column headers", markup.caption.length > 0 && markup.scopedHeaders === 6,
+    markup.caption + " / " + markup.scopedHeaders);
+  checks.add("document language is declared", markup.lang === "en", markup.lang);
+  checks.add("theme-color meta is #0c0f12", markup.themeColor.toLowerCase() === "#0c0f12", markup.themeColor);
+  checks.add("favicon is a self-contained data URI", markup.favicon.startsWith("data:image/svg+xml,"),
+    markup.favicon.slice(0, 48));
+  checks.add("no manual theme toggle and no data-theme attribute",
+    markup.hasThemeAttr === false && markup.themeToggles === 0,
+    "data-theme=" + markup.hasThemeAttr + " toggles=" + markup.themeToggles);
+  checks.add("og:title names the snapshot and the dataset count",
+    markup.ogTitle.includes(`snapshot ${meta.snapshot}`) && markup.ogTitle.includes(`${fmt(meta.datasets)} datasets`),
+    markup.ogTitle);
+  checks.add("meta description present", markup.description.length > 20, markup.description.slice(0, 60));
+  checks.add("Fira Sans is the computed UI font", /Fira Sans/.test(markup.fontFamily), markup.fontFamily);
+
+  const fontStatus = await page.evaluate(`document.fonts.ready.then(() => ({
+    firaSans: document.fonts.check('16px "Fira Sans"'),
+    firaCode: document.fonts.check('16px "Fira Code"'),
+    loaded: Array.from(document.fonts).filter((f) => f.status === "loaded").map((f) => f.family + " " + f.weight),
+  }))`);
+  obs.fonts = fontStatus;
+  checks.add("embedded Fira Sans and Fira Code faces load in the browser",
+    fontStatus.firaSans && fontStatus.firaCode && fontStatus.loaded.length >= 2,
+    JSON.stringify(fontStatus));
+
+  // -- prefers-color-scheme: dark is the default, light follows the device ---
+  async function themeColors(value) {
+    await page.send("Emulation.setEmulatedMedia",
+      { features: [{ name: "prefers-color-scheme", value }] }, page.sessionId);
+    await sleep(80);
+    return page.evaluate(`(() => {
+      const body = getComputedStyle(document.body);
+      const root = getComputedStyle(document.documentElement);
+      return { bg: body.backgroundColor, text: body.color, scheme: root.colorScheme };
+    })()`);
+  }
+  const darkTheme = await themeColors("dark");
+  const lightTheme = await themeColors("light");
+  await page.send("Emulation.setEmulatedMedia", { features: [] }, page.sessionId);
+  await sleep(50);
+  obs.theme = { dark: darkTheme, light: lightTheme };
+  checks.equal("prefers-color-scheme: dark body background #0c0f12", darkTheme.bg, "rgb(12, 15, 18)");
+  checks.equal("prefers-color-scheme: dark body text #e8ecef", darkTheme.text, "rgb(232, 236, 239)");
+  checks.add("prefers-color-scheme: dark color-scheme dark", String(darkTheme.scheme).includes("dark"), darkTheme.scheme);
+  checks.equal("prefers-color-scheme: light body background #f4f6f7", lightTheme.bg, "rgb(244, 246, 247)");
+  checks.equal("prefers-color-scheme: light body text #0c0f12", lightTheme.text, "rgb(12, 15, 18)");
+  checks.add("prefers-color-scheme: light color-scheme light", String(lightTheme.scheme).includes("light"), lightTheme.scheme);
+
+  // -- freshness summary strip and filter ------------------------------------
+  const fresh = await page.evaluate(`({
+    chips: Array.from(document.querySelectorAll("#freshness .kyt-badge")).map((el) => el.textContent.trim()),
+    options: Array.from(document.querySelectorAll("#fresh option")).map((o) => ({ value: o.value, text: o.textContent })),
+  })`);
+  obs.freshness = fresh;
+  checks.equal("freshness filter options", fresh.options.map((o) => o.value),
+    ["", "fresh", "recent", "aging", "old", "stale"]);
+  const freshKeys = ["fresh", "recent", "aging", "old", "stale"];
+  checks.add("freshness chips carry the bucket counts",
+    fresh.chips.length === 5 && freshKeys.every((k, i) => fresh.chips[i].includes(fmt(expect.freshness[k]))),
+    fresh.chips.join(" | "));
+  checks.add("freshness filter labels carry the bucket counts",
+    fresh.options.slice(1).every((o) => o.text.includes(fmt(expect.freshness[o.value]))),
+    fresh.options.map((o) => o.text).join(" | "));
+
   // -- paging ---------------------------------------------------------------
   await page.evaluate(`document.getElementById("next").click()`);
   const page2 = await page.evaluate(READ_STATE);
@@ -372,16 +504,25 @@ async function runFull(page, expect, checks, obs) {
   await checkSort(ascQuery, "asc");
   await checkSort(descQuery, "desc");
 
-  // -- dataset row rendering: link, coverage, deprecated badge ---------------
+  // -- dataset row rendering: link, coverage, description, format tag --------
   await setFilters(page, { q: expect.dataset.id, kind: "dataset" });
   const datasetRow = await page.evaluate(`(() => {
     const row = document.querySelector("#rows tr");
     if (!row) return null;
     const a = row.querySelector("td.name a");
     const sub = row.querySelector("td.name .sub2");
+    const desc = row.querySelector("td.name .sgd-desc");
+    const catTag = row.querySelector("td.cat .kyt-badge");
+    const dateEl = row.querySelector("td.date");
+    const ageTip = dateEl ? dateEl.querySelector("[title]") : null;
     return {
       anchor: a ? { href: a.getAttribute("href"), target: a.getAttribute("target"), rel: a.getAttribute("rel"), text: a.textContent } : null,
       sub2: sub ? sub.textContent : "",
+      descText: desc ? desc.textContent.trim() : "",
+      descTitle: desc ? (desc.getAttribute("title") || "") : "",
+      catTag: catTag ? catTag.textContent.trim() : "",
+      catTagClass: catTag ? catTag.getAttribute("class") : "",
+      ageTitle: ageTip ? (ageTip.getAttribute("title") || "") : "",
       text: row.textContent,
     };
   })()`);
@@ -397,6 +538,14 @@ async function runFull(page, expect, checks, obs) {
     checks.add("coverage line shown",
       datasetRow.sub2.includes(`coverage ${expect.dataset.covStart.slice(0, 10)} → ${expect.dataset.covEnd.slice(0, 10)}`),
       datasetRow.sub2);
+    checks.equal("dataset description shown on the row", datasetRow.descText, expect.dataset.description);
+    checks.equal("dataset description carries the full text as title", datasetRow.descTitle,
+      expect.dataset.descriptionFull);
+    checks.equal("dataset format tag text", datasetRow.catTag, expect.dataset.format);
+    checks.add("dataset format tag is a kyt badge", /kyt-badge/.test(datasetRow.catTagClass), datasetRow.catTagClass);
+    checks.add("freshness badge explains the age in its title",
+      datasetRow.ageTitle.startsWith("Updated ") && datasetRow.ageTitle.includes("snapshot"),
+      datasetRow.ageTitle);
   }
 
   await setFilters(page, { q: expect.deprecated.id, kind: "dataset" });
@@ -407,6 +556,25 @@ async function runFull(page, expect, checks, obs) {
   obs.deprecated = dep;
   checks.add("deprecated badge rendered", dep.badges.length >= 1 && dep.badges.includes("deprecated"),
     JSON.stringify(dep));
+
+  // -- search speed: synchronous filter + sort + render latency --------------
+  const timingCases = [
+    ["all_newest_first", {}],
+    ["all_title_asc", { sort: "title-asc" }],
+    ["all_agency_asc", { sort: "agency-asc" }],
+    ["search_glossary", { q: "glossary" }],
+    ["search_singapore", { q: "singapore" }],
+    ["search_multiword", { q: "ministry budget" }],
+    ["kind_contract_value_desc", { kind: "contract", sort: "value-desc" }],
+    ["fresh_stale", { kind: "dataset", fresh: "stale" }],
+  ];
+  obs.timing = {};
+  for (const [name, filters] of timingCases) {
+    const measured = await timeFilters(page, filters);
+    obs.timing[name] = Math.round(measured.ms * 10) / 10;
+    checks.add(`search speed: ${name} under 1000 ms`, measured.ms < 1000, `${measured.ms.toFixed(1)} ms`);
+  }
+  await setFilters(page, {});
 
   // -- console hygiene -------------------------------------------------------
   checks.add("no console errors or uncaught exceptions", page.consoleErrors.length === 0,
@@ -432,6 +600,10 @@ async function runFixture(page, expect, checks, obs) {
     agencyChildren: document.querySelectorAll("#agency option *").length,
     catOptions: Array.from(document.querySelectorAll("#cat option")).map((o) => o.textContent),
     catChildren: document.querySelectorAll("#cat option *").length,
+    catCellText: Array.from(document.querySelectorAll("#rows td.cat")).map((el) => el.textContent.trim()),
+    catCellChildren: document.querySelectorAll("#rows td.cat .kyt-badge *").length,
+    descChildren: document.querySelectorAll("#rows td.name .sgd-desc *").length,
+    descTexts: Array.from(document.querySelectorAll("#rows td.name .sgd-desc")).map((el) => el.textContent.trim()),
     statsChildren: document.querySelectorAll("#stats img, #stats svg, #stats u, #stats i, #stats em").length,
     title: document.title,
   })`);
@@ -443,6 +615,12 @@ async function runFixture(page, expect, checks, obs) {
   checks.equal("no element injected into stats", dom.statsChildren, 0);
   checks.add("hostile dataset name rendered as text", dom.rowsText.includes(expect.hostileName));
   checks.add("hostile second dataset name rendered as text", dom.rowsText.includes("Dataset With Hostile ID"));
+  checks.add("hostile dataset description rendered as text", dom.rowsText.includes(expect.hostileDesc),
+    dom.descTexts.join(" | ").slice(0, 200));
+  checks.equal("no elements inside description lines", dom.descChildren, 0);
+  checks.equal("no elements inside format tags", dom.catCellChildren, 0);
+  checks.add("hostile dataset format tag rendered as text",
+    dom.catCellText.includes(expect.hostileFormat), JSON.stringify(dom.catCellText));
   checks.add("hostile id dataset has no link",
     dom.anchors.every((a) => !a.href.includes("<b") && !a.text.includes("Dataset With Hostile ID")),
     JSON.stringify(dom.anchors.map((a) => a.text).slice(0, 4)));
@@ -459,6 +637,19 @@ async function runFixture(page, expect, checks, obs) {
     dom.catOptions.some((o) => o.startsWith("<svg onload=window.__xss=7> (")),
     JSON.stringify(dom.catOptions));
   checks.equal("no elements inside category options", dom.catChildren, 0);
+
+  // description-only search still works on the escaped page
+  await setFilters(page, { q: "glossarytoken" });
+  const descSearch = await page.evaluate(`({
+    matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+    injected: document.querySelectorAll("#rows img, #rows svg, #rows b, #rows i, #rows u, #rows em, #rows x, #rows script").length,
+    rowsText: document.getElementById("rows").textContent,
+  })`);
+  obs.descSearch = { matching: descSearch.matching, injected: descSearch.injected };
+  checks.add("description-only search finds the dataset", descSearch.matching === 1, descSearch.matching);
+  checks.equal("description search results stay escaped", descSearch.injected, 0);
+  checks.add("description search shows the hostile description as text",
+    descSearch.rowsText.includes(expect.hostileDesc));
 
   // search still works on the escaped page and keeps rows escaped
   await setFilters(page, { q: "supplier" });

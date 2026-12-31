@@ -17,11 +17,11 @@ datasets.)
 
 | Item | State |
 |---|---|
-| Files | `index.html` (5.3 MB, data + UI in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `tests/` (suite + recorded API fixtures + headless-browser driver), `README.md`, `docs/` |
-| History | mirror `4797de7` + roadmap `9ff5fea` on `master`; stages 1–4 on `bot/<card-id>` branches → PRs #2, #3, #4, #5 (open, stacked) |
-| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency, deploy config/serving, docs consistency) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (133 tests after stage 4) |
-| Deploy | stage 3: `vercel.json` + `.vercelignore` + `verify_deploy.py` committed; upload set verified over local HTTP (15 checks); **no live URL yet** — Vercel project import is Eddy's dashboard step (no Vercel CLI login or token on the host) |
-| Docs | `README.md` (with data dictionary), `docs/ARCHITECTURE.md`, `docs/AUDIT.md`, `docs/ROADMAP.md`, `LICENSE` (Singapore Open Data Licence v1.0 text), `NOTICE` (attribution + independence disclaimer) |
+| Files | `index.html` (7.5 MB, data + UI + design tokens in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `templates/explorer.css`, `templates/kytosyn/` (design-system copies), `sync_design.py`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `tests/` (suite + recorded API fixtures + headless-browser driver), `README.md`, `docs/` |
+| History | mirror `4797de7` + roadmap `9ff5fea` on `master`; stages 1–5 on `bot/<card-id>` branches → PRs #2, #3, #4, #5, #6 (open, stacked) |
+| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency, deploy config/serving, docs consistency, polish) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (170 tests after stage 5; 180 browser assertions) |
+| Deploy | stage 3: `vercel.json` + `.vercelignore` + `verify_deploy.py` committed; upload set verified over local HTTP (15 checks, 180 Chromium assertions); **no live URL yet** — Vercel project import is Eddy's dashboard step (no Vercel CLI login or token on the host) |
+| Docs | `README.md` (with data dictionary), `docs/ARCHITECTURE.md`, `docs/AUDIT.md`, `docs/ROADMAP.md`, `LICENSE` (Singapore Open Data Licence v1.0 text), `NOTICE` (attribution + independence disclaimer), `templates/kytosyn/MANIFEST.json` |
 | Live API | reachable: `api-production.data.gov.sg/v2/public/api/datasets?page=1` → 200, **563 pages / 5,628 datasets** on 1 Jan 2027 (snapshot 2027-01-01 now matches this) |
 
 Data facts re-computed from the 2027-01-01 snapshot are in `docs/AUDIT.md` §B (the
@@ -152,6 +152,61 @@ Fixed in this stage while documenting: the deploy `upload` list (README and
 root and were already uploaded; the roadmap's mandate paragraph no longer
 describes the superseded 2026-11-06 snapshot.
 
+## Stage 5 (Polish) outcome — 1 Jan 2027
+
+Done (card `t_cdf0e782`): the P1 polish and hardening items are closed.
+
+- **Design system v1.3.0 embedded.** `sync_design.py` copies the shared
+  `tokens.css`, `kytosyn-components.css`, `tokens.json` and the five WOFF2
+  faces (275,032 bytes) into `templates/kytosyn/` with a sha256 `MANIFEST.json`
+  (design-system commit `14da375`, 11 files). `build.py` inlines tokens (fonts
+  as `data:` URIs), components and the product layer `templates/explorer.css`
+  into the page's single `<style>` block. The product stylesheet has zero
+  colour literals; every `var(--kyt-*)` and `kyt-*` class it uses resolves, and
+  `--kyt-btn--secondary` uses `--kyt-border-control` (the v1.2 decision).
+  (The shared design system on disk is v1.3.0, which supersedes v1.2 and keeps
+  the same components.)
+- **Theme.** Dark is the unconditional default; light follows
+  `prefers-color-scheme` through `:root:not([data-theme])`. No toggle and no
+  `data-theme` attribute; verified in headless Chromium by emulating both media
+  values (dark `#0c0f12`, light `#f4f6f7`).
+- **Accessibility.** Visible `<label for>` on all 10 form controls,
+  `role="status"` + `aria-live="polite"` result count, table caption and six
+  `scope="col"` headers, nav landmark and text-bearing buttons, visible focus
+  ring, reduced motion, 44 px touch targets, `<noscript>` fallback, `lang="en"`.
+  WCAG 2.2 contrast measured for text pairs (≥ 4.5:1), control borders and
+  focus rings (≥ 3:1) and badge text on its translucent soft fill over the page
+  background, card surface and row-hover surface (tightest pair 4.65:1, the
+  dark error badge).
+- **Freshness indicators.** Age badges carry a tooltip with the update date and
+  snapshot date; a header strip shows the five bucket counts (449 / 2,769 / 719
+  / 342 / 1,349); a new **Dataset freshness** filter (`fresh`) narrows to one
+  bucket — the README's "5 age buckets" claim is now a real filter.
+- **Description search and display.** Dataset `description` is embedded as the
+  10th field of `D` (whitespace-normalised; the verbatim text stays in
+  `catalogue.json`), searched in the haystack and shown clamped under the title
+  with the full text in its tooltip. `q=glossary` now finds 9 datasets (0
+  before).
+- **Escaping hardened.** Option lists via `textContent`; the format tag picks
+  its badge modifier from a fixed `FMT_BADGE` lookup and escapes its text;
+  descriptions are escaped; page title, subtitle, source list and snapshot are
+  escaped in `build.py`. The hostile fixture now also carries description,
+  format and id strings — headless Chromium confirms nothing is injected.
+- **Search speed.** Filter + sort + 100-row render in one synchronous task;
+  headless Chromium over all 26,241 rows: 7–13 ms typical search, 16 ms default
+  view, 42 ms title sort, 53 ms agency sort (worst case). Sorts compare
+  precomputed lower-cased keys. Each case is asserted under 1 s.
+- **Head/meta.** `theme-color` `#0c0f12`, inline SVG favicon, Open Graph tags,
+  meta description.
+
+Verification: `python3 -m unittest discover -s tests -t .` → **170 tests OK**
+(133 before: +36 `tests/test_polish.py`, +1 description normalisation test; the
+browser driver carries 180 assertions, up from 125); `build.py --check` up to
+date (7,461,531 bytes); `verify_deploy.py --local` 15/15; `sync_design.py
+--check` and `--verify-src` pass.
+
+Still open: G5 (live Vercel project import, Eddy, tracked on `t_38e6feba`).
+
 ## Current gaps
 
 Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
@@ -162,10 +217,10 @@ Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
 | G2 | **Snapshot is stale and unversioned.** Live listing reports 563 pages / 5,628 datasets on 1 Jan 2027 vs 467 pages / 4,665 at snapshot 2026-11-06 (+982 added, −19 removed), and the live listing also returns `coverageStart`/`coverageEnd` and `isDeprecated` (158 true) which the old snapshot lacked. **Fixed in MVP (partly):** `data/2027-01-01/` snapshot committed and built; `refresh.py` writes dated `data/<date>/` snapshots. Scheduled cadence + snapshot diff remain backlog. | live API probe; `data/2027-01-01/manifest.json` | P0 |
 | G3 | **No tests.** No test suite, no data-integrity check, no assertion that README numbers match the data. **Fixed in Tests (stage 2):** `tests/` suite (ingestion against recorded fixtures, snapshot integrity, build determinism, README-vs-data figures, hostile-string escaping, headless-Chromium UI check), `python3 -m unittest discover -s tests -t .`. | `tests/`; `README.md` Tests | P0 |
 | G4 | **README overclaims.** The old README claimed "Change history — ✅ snapshot-dated" (no such feature) and "29% missing both" coverage dates (actually 1,610 = 34.5%). **Fixed in MVP:** README rewritten from the 2027-01-01 snapshot, the change-history claim removed (listed as not yet), all figures recomputed (`docs/AUDIT.md` §A–B); change history / snapshot diff stays backlog. | `README.md`; `docs/AUDIT.md` §A | P1 |
-| G5 | **No deploy.** Nothing is published; the repo has no Vercel project in team `kytosyns-projects`. **Prepared in Deploy (stage 3):** `vercel.json` (static, no build step), `.vercelignore` (upload = explorer + archive + README + config), `verify_deploy.py --local` proves the upload set serves the explorer and archive over HTTP (15 checks, incl. 125 Chromium assertions). Still open: the Vercel import (dashboard, Eddy) — no CLI login or `VERCEL_TOKEN` on KS-5-B; probing `data-gov-sg-mirror.vercel.app`, `sg-gov-data-mirror.vercel.app`, `sg-gov-data.vercel.app` and `data-gov-sg.vercel.app` on 1 Jan 2027 returns 404 `DEPLOYMENT_NOT_FOUND`. | `vercel.json`, `.vercelignore`, `verify_deploy.py`, `tests/test_deploy.py` | P0 |
-| G6 | **Theme and accessibility.** Hard-coded dark palette only: no `prefers-color-scheme` (Eddy 30 Dec decision: follow device setting, dark default), no Kytosyn design-system tokens (v1.2), no `<label>`s on the 5 controls, no `aria-live` on the result count, no `theme-color`, no favicon/description/OG tags. | `index.html` counts: `prefers-color-scheme` 0, `aria-` 0, `<label` 0, `kyt-` 0 | P1 |
-| G7 | **Unescaped data interpolation.** Agency option list is built with `innerHTML` from raw dataset strings; `format` is interpolated into a class name unvalidated (`esc()` is only used for name/agency in rows). All values originate from the external API, so this is a hardening item, not a live exploit. **Partly fixed:** agency/category options use `textContent`, row strings are escaped and the dataset date cell (`lastUpdatedAt`) is escaped too (Tests fixture), `kind` is validated by `esc()`. Full design/ARIA/contrast pass is stage 5. | `index.html` script section; `tests/test_ui.py` | P1 |
-| G8 | **Explorer usability limits.** The old view truncated at 3,000 of 4,665 rows with only a text hint and no paging; search covered name + agency only; `covStart`/`covEnd` were embedded but never displayed. **Partly fixed in MVP:** 100-row paging over the whole 26,241-row archive, coverage dates rendered under the dataset title, descriptions searched for contract/tender rows, deprecated flag shown. Dataset description search and a full design pass are stage 5. | `index.html` `render()`; payload measurement | P1 |
+| G5 | **No deploy.** Nothing is published; the repo has no Vercel project in team `kytosyns-projects`. **Prepared in Deploy (stage 3):** `vercel.json` (static, no build step), `.vercelignore` (upload = explorer + archive + README + config), `verify_deploy.py --local` proves the upload set serves the explorer and archive over HTTP (15 checks, incl. 180 Chromium assertions). Still open: the Vercel import (dashboard, Eddy) — no CLI login or `VERCEL_TOKEN` on KS-5-B; probing `data-gov-sg-mirror.vercel.app`, `sg-gov-data-mirror.vercel.app`, `sg-gov-data.vercel.app` and `data-gov-sg.vercel.app` on 1 Jan 2027 returns 404 `DEPLOYMENT_NOT_FOUND`. | `vercel.json`, `.vercelignore`, `verify_deploy.py`, `tests/test_deploy.py` | P0 |
+| G6 | **Theme and accessibility.** Hard-coded dark palette only: no `prefers-color-scheme` (Eddy 30 Dec decision: follow device setting, dark default), no Kytosyn design-system tokens (v1.2), no `<label>`s on the 5 controls, no `aria-live` on the result count, no `theme-color`, no favicon/description/OG tags. **Fixed in Polish (stage 5):** design system v1.3.0 copied into `templates/kytosyn/` and inlined at build (fonts as WOFF2 data URIs), dark default + `prefers-color-scheme` light with no toggle, labelled controls, `aria-live` result count, caption/scoped headers, visible focus, contrast measured incl. badge text on soft fills, `theme-color`, inline favicon and OG tags. | `tests/test_polish.py`; `templates/kytosyn/MANIFEST.json` | P1 |
+| G7 | **Unescaped data interpolation.** Agency option list is built with `innerHTML` from raw dataset strings; `format` is interpolated into a class name unvalidated (`esc()` is only used for name/agency in rows). All values originate from the external API, so this is a hardening item, not a live exploit. **Partly fixed:** agency/category options use `textContent`, row strings are escaped and the dataset date cell (`lastUpdatedAt`) is escaped too (Tests fixture), `kind` is validated by `esc()`. **Fixed in Polish (stage 5):** the format tag picks its badge modifier from a fixed `FMT_BADGE` lookup and escapes its text; the description is escaped; `build.py` escapes title/subtitle/source list/snapshot; the hostile fixture now includes description, format and id strings. | `index.html` script section; `tests/test_ui.py`; `tests/test_polish.py` | P1 |
+| G8 | **Explorer usability limits.** The old view truncated at 3,000 of 4,665 rows with only a text hint and no paging; search covered name + agency only; `covStart`/`covEnd` were embedded but never displayed. **Partly fixed in MVP:** 100-row paging over the whole 26,241-row archive, coverage dates rendered under the dataset title, descriptions searched for contract/tender rows, deprecated flag shown. **Fixed in Polish (stage 5):** dataset descriptions embedded, displayed and searched; dataset freshness filter (5 age buckets) and header freshness strip; search latency measured (7–53 ms over 26,241 rows). | `templates/explorer.html`; `tests/test_polish.py`; `tests/ui_browser_check.mjs` timings | P1 |
 | G9 | **Licence/attribution hygiene.** Attribution is in README and page footer, but there is no `LICENSE`/`NOTICE` file and `catalogue.json` carries no retrieval date/licence field. **Fixed in Docs (stage 4):** `LICENSE` holds the Singapore Open Data Licence v1.0 text, `NOTICE` holds the attribution notice, every source id/publisher/record count and the independence disclaimer, and `tests/test_docs.py` pins both; the page footer, README and `manifest.json`/page `META` carry the licence name and URL. `catalogue.json` still has no per-record retrieval date or licence field — the snapshot date and licence live in `manifest.json` (per-record fields would change the snapshot format). | repo root; `tests/test_docs.py` | P1 |
 | G10 | **Mandate scope gap.** The mirror covered the data.gov.sg catalogue's *metadata* only. **Addressed in MVP:** row-level public money records archived from four data.gov.sg datasets and searchable in the same explorer — 17,825 contract awards + 639 no-award tenders (Government Procurement via GeBIZ), 589 state property tenders (SLA), 1,560 budget lines (MOF Total Expenditure + Fiscal Position) — with agency, category, date-range and SGD value filters. Not covered: dataset *downloads* (contents), and non-API sources (GeBIZ portal, budget PDFs) — backlog/Eddy decision. | `data/2027-01-01/sources/`; `docs/AUDIT.md` §C | P2 → done in MVP |
 
@@ -233,6 +288,10 @@ Acceptance checks:
 - Rows beyond the first page reachable (paging or progressive load); no silent
   3,000-row truncation.
 - Description search and/or coverage dates shown, so the embedded payload is used.
+
+All checks met (1 Jan 2027) — see **Stage 5 (Polish) outcome** above. The shared
+design system on disk is v1.3.0, which supersedes v1.2 and keeps the v1.2
+components including `--kyt-btn--secondary` on `--kyt-border-control`.
 
 ### Backlog (P2, beyond this roadmap)
 - Scheduled refresh (dated snapshots kept, diff between snapshots = change

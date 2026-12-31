@@ -283,7 +283,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "435b54ad34de50f999138244b0969f3dd95751039b2520e46ce003a95f0a3dca")
+                         "0c82c7d2609ca509362c82fd05a2ea6ccc88d930ceed9b8d60641383c6357d57")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
@@ -363,11 +363,15 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertEqual(len(d_rows), 5628)
         self.assertEqual(len(r_rows), 20613)
         for row in d_rows:
-            self.assertEqual(len(row), 9)
+            self.assertEqual(len(row), 10)
             self.assertRegex(row[0], r"^d_[0-9a-f]+$")
             self.assertTrue(0 <= row[2] < len(self.payload["AG"]))
             self.assertTrue(0 <= row[3] < len(self.payload["CAT"]))
             self.assertIsInstance(row[8], bool)
+            self.assertIsInstance(row[9], str)
+            self.assertNotIn("\r", row[9])
+            self.assertNotIn("\n", row[9])
+            self.assertEqual(row[9], row[9].strip())
         for row in r_rows:
             self.assertEqual(len(row), 10)
             self.assertIn(row[0], (1, 2, 3))
@@ -381,17 +385,28 @@ class EmbeddedPageTests(unittest.TestCase):
     def test_page_is_self_contained_offline(self):
         html = self.html
         self.assertEqual(html.count("<script"), 1)
-        self.assertEqual(html.count("</script"), 1)
+        self.assertEqual(html.count("</script>"), 1)
         self.assertNotRegex(html, r"<script[^>]*\bsrc\s*=")
-        self.assertNotRegex(html, r"<link\b")
+        # The only <link> is the inline data: URI favicon; no stylesheet links.
+        links = re.findall(r"<link\b[^>]*>", html)
+        self.assertEqual(len(links), 1, links)
+        self.assertIn('rel="icon"', links[0])
+        self.assertIn('href="data:image/svg+xml,', links[0])
+        self.assertNotRegex(html, r"<link[^>]*rel=\"stylesheet\"")
+        self.assertNotRegex(html, r"<link[^>]*href=\"https?://")
         self.assertNotIn("XMLHttpRequest", html)
         self.assertNotIn("@import", html)
         self.assertNotRegex(html, r"url\(\s*['\"]?https?://")
+        # Fonts are the shared WOFF2 subset embedded as data: URIs, never TTFs.
+        self.assertEqual(html.count("data:font/woff2;base64,"), 5)
+        self.assertNotRegex(html, r"\.ttf")
         for match in re.finditer(r'\b(?:src|href)="(https?://[^"]+)"', html):
             self.assertIn("data.gov.sg", match.group(1),
                           "external resource reference: %s" % match.group(1))
         self.assertIn('<meta name="description"', html)
         self.assertIn('<meta name="viewport"', html)
+        self.assertIn('<meta name="theme-color" content="#0c0f12">', html)
+        self.assertIn('<link rel="icon" type="image/svg+xml"', html)
 
     def test_page_header_and_attribution_are_generated(self):
         html = self.html
@@ -406,7 +421,8 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertIn("not endorsed by, affiliated with, or officially connected", html)
         self.assertEqual(html.count("__SNAPSHOT__") + html.count("__TITLE__")
                          + html.count("__SUBTITLE__") + html.count("__SOURCE_LIST__")
-                         + html.count("__PAYLOAD__"), 0)
+                         + html.count("__PAYLOAD__") + html.count("__STYLE__")
+                         + html.count("__FAVICON__") + html.count("__OG_TITLE__"), 0)
 
 
 if __name__ == "__main__":

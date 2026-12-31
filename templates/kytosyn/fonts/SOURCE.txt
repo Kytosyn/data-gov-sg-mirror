@@ -1,0 +1,66 @@
+Fira Sans version 4.203
+Downloaded from the official Google Fonts repository:
+https://github.com/google/fonts/tree/main/ofl/firasans
+
+Licensed under the SIL Open Font License, Version 1.1. See OFL.txt.
+Included weights: Regular (400), Medium (500), SemiBold (600), Bold (700).
+
+Fira Code (variable, wght 300-700)
+https://github.com/tonsky/FiraCode
+Licensed under the SIL Open Font License, Version 1.1. See FiraCode-OFL.txt.
+
+WHAT IS HERE
+------------
+The *.woff2 files are the web subset: the five faces above, built by
+build_subset.py in this directory (python3 build_subset.py, needs fonttools
+with brotli). They are what tokens.css loads: 275,032 bytes in total, against
+2,153,356 bytes of unsubsetted TTFs, and the difference was the dashboard's
+whole page load.
+
+The *.ttf files beside them are the untouched upstream originals. Nothing on
+the web references them any more; the Kytosyn Chat PDF writer embeds whole
+faces from them, so a document can contain any character, not just the subset.
+Keep them.
+
+The subset keeps the same five faces and weights (Fira Code stays variable), a
+Latin range covering ASCII, Latin-1, the general-punctuation and currency
+blocks and the UI's arrows and signs, and the layout features the components
+use: kern, liga, calt (Fira Code's ligatures), ccmp, case, locl and tnum
+(tabular figures). It drops the hinting instructions, the stylistic sets, the
+numeric alternates no stylesheet asks for, and the glyph names.
+
+It also covers the scripts Kytosyn Router's thirteen locales render in Fira
+Sans, because the products keep byte-identical copies of these files and one
+shared subset has to serve all of them:
+
+  latin-ext-a   U+0100-017F  Polish, Czech, Hungarian, Romanian
+  latin-ext-b   U+0180-024F  Romanian ș ț (U+0219, U+021B — not in Ext-A)
+  cyrillic      U+0400-052F, U+2DE0-2DFF, U+A640-A69F  Bulgarian, Russian,
+                Ukrainian
+  greek         U+0370-03FF, U+1F00-1FFF  Greek, including polytonic
+
+Per face, upstream TTF -> WOFF2 subset:
+
+  FiraSans-Regular    456,996 -> 50,084
+  FiraSans-Medium     457,248 -> 51,284
+  FiraSans-SemiBold   489,028 -> 51,272
+  FiraSans-Bold       489,720 -> 51,272
+  FiraCode[wght]      260,364 -> 71,120
+  total             2,153,356 -> 275,032
+
+`--scripts` selects the script extensions (`latin-ext-a,latin-ext-b,cyrillic,
+greek`, all on by default); `python3 build_subset.py --scripts ""` rebuilds the
+Latin-only set (107,752 bytes; the first cut of the subset shipped 107,100).
+
+`python3 build_subset.py --check` rebuilds into a temp directory and verifies
+the subset against the originals: no lost codepoints inside the ranges, no
+lost features, the wght axis intact, the licence records still present, and the
+five faces inside the 300,000 byte payload budget.
+
+`python3 locale_coverage.py --locales <app>/locales` proves the other half: for
+every locale, no character the upstream TTF draws is missing from the subset
+(exit 1 if any would fall back). Run it after changing the ranges.
+
+Copy the *.woff2 files, the two OFL texts and this note into each product's
+static/brand/fonts/. The *.ttf originals are needed only where a product
+writes PDFs (Kytosyn Chat does, and keeps its copy in static/brand/fonts/).

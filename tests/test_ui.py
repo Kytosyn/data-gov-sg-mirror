@@ -82,6 +82,8 @@ class HeadlessBrowserTests(unittest.TestCase):
             "hostileName": helpers.HOSTILE_NAME,
             "hostileAgency": helpers.HOSTILE_AGENCY,
             "hostileDate": helpers.HOSTILE_DATE,
+            "hostileDesc": helpers.HOSTILE_DESC,
+            "hostileFormat": helpers.HOSTILE_FORMAT,
             "datasetId": "d_evil0001",
         }
         self.assertEqual(expect["total"], 8)

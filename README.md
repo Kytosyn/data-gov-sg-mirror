@@ -18,8 +18,10 @@ index.html      ← double-click, works fully offline, no server needed
 Live site: not published yet — see [Deploy](#deploy) for the Vercel project and
 the one outstanding import step.
 
-One file, 26,241 records. Search everything at once, filter by collection, agency,
-category, date range and SGD value, sort, and page through all of it.
+One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
+title, agency, category, supplier, reference, note and the dataset
+**description** — filter by collection, agency, category, dataset freshness,
+date range and SGD value, sort, and page through all of it.
 
 | Collection | Records | Source (data.gov.sg dataset) | Publisher | What a row is |
 |---|---|---|---|---|
@@ -28,9 +30,9 @@ category, date range and SGD value, sort, and page through all of it.
 | Tenders | 1,228 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent |
 | Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
 
-Filters: collection, agency (150 distinct), category (22 distinct), date from/to,
-minimum/maximum SGD value. Sorts: newest, oldest, value high→low, value low→high,
-title, agency.
+Filters: collection, agency (150 distinct), category (22 distinct), dataset
+freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
+newest, oldest, value high→low, value low→high, title, agency.
 
 ---
 
@@ -43,7 +45,8 @@ title, agency.
 | Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,613 rows |
 | Filter contracts by agency / category / date / SGD value | — | ✅ |
 | Search across every collection at once | — | ✅ |
-| Filter by staleness | — | ✅ 5 age buckets |
+| Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
+| Filter by staleness | — | ✅ freshness filter, 5 age buckets |
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
@@ -69,12 +72,12 @@ the explorer embeds each row compactly in `index.html` (see
 | `age` | — (derived) | position 5 | integer days or blank | snapshot date − `updated` date; drives the age badge and the staleness buckets |
 | `coverage_start` | `coverageStart` | position 6 (`covStart`) | date string, may be empty | start of the dataset's temporal coverage |
 | `coverage_end` | `coverageEnd` | position 7 (`covEnd`) | date string, may be empty | end of the dataset's temporal coverage |
-| `description` | `description` | not embedded yet | string, may be empty | free-text description; archived and counted under data quality, not yet shown or searched by the explorer (stage 5) |
+| `description` | `description` | position 9 (`desc`), shown under the title and searched | string, may be empty | free-text description, whitespace-normalised for the embedded view (the verbatim text stays in `catalogue.json`) |
 | `deprecated` | `isDeprecated` | position 8 | boolean | flagged deprecated by data.gov.sg; shown as a `deprecated` badge |
 | `created_at` | `createdAt` | not embedded | ISO 8601 timestamp | dataset creation time as published |
 | `status` | `status` | not embedded | string | dataset status as published (`active` for all 5,628) |
 
-Explorer `D` row, in fixed order: `id`, `name`, `agency`, `category`, `updated`, `age`, `covStart`, `covEnd`, `deprecated`.
+Explorer `D` row, in fixed order: `id`, `name`, `agency`, `category`, `updated`, `age`, `covStart`, `covEnd`, `deprecated`, `description`.
 
 ### Contract, tender and budget rows (20,613)
 
@@ -205,6 +208,8 @@ python3 refresh.py          # fetch today's snapshot (SGT) into data/<date>/, re
 python3 refresh.py --date 2027-01-01
 python3 build.py            # no network: rebuild index.html from the latest snapshot
 python3 build.py --check    # exit 1 if index.html does not match a fresh build
+python3 sync_design.py      # refresh templates/kytosyn/ from the shared design system
+python3 sync_design.py --check   # copies match templates/kytosyn/MANIFEST.json
 ```
 
 `build.py` is deterministic: the same snapshot directory always produces the same
@@ -217,6 +222,41 @@ the same `catalogue.json`, source CSVs, `manifest.json` and `index.html`
 in Asia/Singapore, or `--date`); every snapshot stays under `data/` and the
 explorer is always built from the latest. The pipeline, snapshot layout and API
 rate limits are documented in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Design, theme and accessibility
+
+The explorer uses the **Kytosyn design system v1.3.0**, copied verbatim into
+`templates/kytosyn/` (`tokens.css`, `kytosyn-components.css`, `tokens.json`, the
+five WOFF2 font faces and a sha256 `MANIFEST.json`; refreshed with
+`python3 sync_design.py`, never hand-edited). `build.py` inlines the tokens
+(the fonts become `data:` URIs), the shared components and the product layer
+`templates/explorer.css` — page furniture only, with no colour literals — into
+the single `<style>` block of `index.html`.
+
+- **Theme**: dark is the default; light follows the device setting
+  (`prefers-color-scheme: light`). There is no manual toggle.
+- **Controls**: every input and select has a visible `<label>`; the result count
+  is an `aria-live="polite"` status region; the table has a caption and scoped
+  column headers; focus is visible (2 px focus ring); reduced-motion and 44 px
+  touch targets are respected.
+- **Contrast**: text pairs ≥ 4.5:1, control borders and focus rings ≥ 3:1, and
+  badge text on its translucent soft fill ≥ 4.5:1 — measured in both themes
+  over the page background, card surface and row-hover surface.
+- **Data freshness**: every dataset row carries an age badge whose tooltip
+  states the update date and the snapshot date; a freshness strip in the header
+  shows the five bucket counts (≤ 30 days, 31–90 days, 91–365 days, 1–2 years,
+  > 2 years); the **Dataset freshness** filter narrows to one bucket.
+- **Escaping**: dataset-derived strings (agency and category option lists, the
+  format tag, descriptions, coverage dates, titles) are HTML-escaped or mapped
+  through a fixed lookup; option lists are built with `textContent`.
+- **Metadata**: `theme-color` `#0c0f12`, an inline SVG favicon, description and
+  Open Graph tags.
+
+The checks are in `tests/test_polish.py` and in the headless-browser run
+(`tests/ui_browser_check.mjs`, which emulates `prefers-color-scheme`,
+confirms the embedded fonts load and times search).
 
 ---
 
@@ -261,7 +301,9 @@ Both modes assert HTTP 200, a served page byte-identical to the repo
 `index.html`, the snapshot date and dataset/record counts in the page matching
 the repo, and every archive file under `/data/<snapshot>/` matching
 `manifest.json` (sha256 and record count); the headless-Chromium check then
-searches, filters, sorts and pages the served page (125 assertions).
+searches, filters, sorts and pages the served page (180 assertions: controls
+and labels, ARIA live region, theme emulation, embedded fonts, description
+search, freshness filter, escaping and search latency).
 
 **Status (1 Jan 2027):** configuration, upload set and verification are in the
 repository and pass locally (`verify_deploy.py --local`: 15 checks passed). The
@@ -295,9 +337,17 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   `data/2027-01-01/` and compared.
 - `tests/test_ui.py` — loads `index.html` in headless Chromium (driven by
   `tests/ui_browser_check.mjs` over the DevTools Protocol using Node's built-in
-  WebSocket, no npm packages) and exercises search, every filter, sorting,
-  paging, the empty state, and a hostile-strings fixture that must render
-  escaped. Skipped with a clear message if Node or Chromium is not installed.
+  WebSocket, no npm packages) and exercises search, every filter (including
+  freshness), sorting, paging, the empty state, labels/ARIA, theme emulation,
+  embedded fonts, search latency and a hostile-strings fixture (name, agency,
+  format tag, description, records) that must render escaped. Skipped with a
+  clear message if Node or Chromium is not installed.
+- `tests/test_polish.py` — the stage-5 acceptance checks: design-system copies
+  against the sha256 manifest, WOFF2-only fonts embedded as data URIs, zero
+  colour literals in the product stylesheet, every `var(--kyt-*)` and `kyt-*`
+  class defined, `prefers-color-scheme` light/dark with no toggle, WCAG 2.2
+  contrast including badge text on translucent fills, labels/ARIA/focus, and
+  the escaping hardening (options via `textContent`, fixed format-tag lookup).
 - `tests/test_deploy.py` — `vercel.json` is a static no-build config,
   `.vercelignore` leaves exactly the explorer + archive upload set, and
   `verify_deploy.py` passes against that set served over HTTP locally (and
@@ -317,11 +367,16 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
 
 ## Files
 
-- `index.html` — the explorer (5.3 MB, self-contained, built from the snapshot)
+- `index.html` — the explorer (7.5 MB, self-contained, built from the snapshot)
 - `build.py` — deterministic snapshot → `index.html` builder (`--check` mode)
 - `refresh.py` — fetches the catalogue + four source datasets into `data/<date>/`, then builds
 - `sources.py` — the source registry (dataset ids, publishers, endpoints)
-- `templates/explorer.html` — page template (CSS + JS) the builder fills in
+- `templates/explorer.html` — page template (markup + JS) the builder fills in
+- `templates/explorer.css` — product stylesheet: page furniture only, no colour literals
+- `templates/kytosyn/` — verbatim copies of the Kytosyn design system (`tokens.css`,
+  `kytosyn-components.css`, `tokens.json`, WOFF2 fonts, `MANIFEST.json`)
+- `sync_design.py` — copies the shared design system into `templates/kytosyn/`
+  (`--check`, `--verify-src`)
 - `data/2027-01-01/` — the committed snapshot: `catalogue.json` (5,628 records),
   `manifest.json` (counts and sha256 per file), and `sources/` with
   `gebiz_procurement.csv`, `sla_tender_results.csv`,
