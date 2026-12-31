@@ -6,8 +6,8 @@ These tests run offline against the repository. They assert that:
   build/install commands, output directory the repo root) and that every
   header rule is well formed;
 * ``.vercelignore`` leaves exactly the deployable tree in the upload — the
-  explorer page, the dated archive and the Vercel config — and keeps tests,
-  docs, templates and Python sources out of it;
+  explorer page, the dated archive, the docs/attribution files and the Vercel
+  config — and keeps tests, docs, templates and Python sources out of it;
 * the upload set, served over plain HTTP exactly as Vercel would serve it,
   passes every ``verify_deploy.py`` check: HTTP 200, page byte-identical to the
   repo ``index.html``, snapshot date and record counts matching the repo, and
@@ -96,8 +96,9 @@ class VercelConfigTests(unittest.TestCase):
         snap = helpers.SNAPSHOT_NAME
         uploaded = set(files)
 
-        # Must be deployed: the explorer, the archive, the deploy config and docs.
-        for rel in ("index.html", "vercel.json", "README.md", ".vercelignore",
+        # Must be deployed: the explorer, the archive, the deploy config and the
+        # attribution/licence that travel with the site.
+        for rel in ("index.html", "vercel.json", "README.md", "NOTICE", "LICENSE", ".vercelignore",
                     "data/%s/manifest.json" % snap,
                     "data/%s/catalogue.json" % snap,
                     "data/%s/sources/gebiz_procurement.csv" % snap,
