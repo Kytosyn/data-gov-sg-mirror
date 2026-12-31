@@ -6,20 +6,22 @@ Repo: `Kytosyn/data-gov-sg-mirror` (public) · Last reviewed: 1 Jan 2027 (SGT)
 ## Mandate
 
 Make Singapore government public data searchable and archived (contracts, tenders,
-budgets and more) as a business-development tool. Today the product is one
-self-contained HTML explorer over a catalogue snapshot of data.gov.sg
-(4,665 datasets, 74 agencies, snapshot 2026-11-06) under the Singapore Open Data
-Licence.
+budgets and more) as a business-development tool. Today the product is a
+self-contained HTML explorer over the data.gov.sg catalogue snapshot (5,628
+datasets, 74 agencies, snapshot 2027-01-01) plus 20,613 row-level contract award,
+tender and budget records, under the Singapore Open Data Licence. (The first
+draft of this roadmap described the original 2026-11-06 snapshot of 4,665
+datasets.)
 
 ## Current state (verified 1 Jan 2027, SGT)
 
 | Item | State |
 |---|---|
 | Files | `index.html` (5.3 MB, data + UI in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `tests/` (suite + recorded API fixtures + headless-browser driver), `README.md`, `docs/` |
-| History | 3 commits (`4797de7` mirror, `9ff5fea` roadmap, MVP `e08790b` on `bot/t_2cb33529` → PR #2) |
-| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency, deploy config/serving) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (112 tests after stage 3) |
+| History | mirror `4797de7` + roadmap `9ff5fea` on `master`; stages 1–4 on `bot/<card-id>` branches → PRs #2, #3, #4, #5 (open, stacked) |
+| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency, deploy config/serving, docs consistency) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (133 tests after stage 4) |
 | Deploy | stage 3: `vercel.json` + `.vercelignore` + `verify_deploy.py` committed; upload set verified over local HTTP (15 checks); **no live URL yet** — Vercel project import is Eddy's dashboard step (no Vercel CLI login or token on the host) |
-| Docs | README, `docs/ROADMAP.md`, `docs/AUDIT.md`; no LICENSE/NOTICE, no data dictionary yet |
+| Docs | `README.md` (with data dictionary), `docs/ARCHITECTURE.md`, `docs/AUDIT.md`, `docs/ROADMAP.md`, `LICENSE` (Singapore Open Data Licence v1.0 text), `NOTICE` (attribution + independence disclaimer) |
 | Live API | reachable: `api-production.data.gov.sg/v2/public/api/datasets?page=1` → 200, **563 pages / 5,628 datasets** on 1 Jan 2027 (snapshot 2027-01-01 now matches this) |
 
 Data facts re-computed from the 2027-01-01 snapshot are in `docs/AUDIT.md` §B (the
@@ -77,7 +79,9 @@ verified end to end, **but the production URL is not live yet**.
   https://openapi.vercel.sh/vercel.json.
 - `.vercelignore` — the upload is `index.html`, `data/` (the dated archive),
   `README.md`, `vercel.json`, `.vercelignore`; `tests/`, `docs/`, `templates/`,
-  `*.py`, `__pycache__`, `.git`, `.vercel` stay in Git only.
+  `*.py`, `__pycache__`, `.git`, `.vercel` stay in Git only. (Docs stage: the
+  root `NOTICE` and `LICENSE` are uploaded too, so attribution travels with the
+  site; `tests/test_deploy.py` asserts it.)
 - `verify_deploy.py` — `--local` stages that upload set and serves it over plain
   HTTP on 127.0.0.1, then checks: `GET /` 200 HTML, page byte-identical to the
   repo `index.html` (sha256), snapshot date `2027-01-01` and 5,628 datasets /
@@ -105,6 +109,49 @@ dashboard import (Eddy): import the repo into `kytosyns-projects`, preset
 `python3 verify_deploy.py --url https://<project>.vercel.app` is the post-deploy
 check, and the URL goes into the README.
 
+## Stage 4 (Docs) outcome — 1 Jan 2027
+
+Done (card `t_cc27d239`): the documentation now matches what the code does.
+
+- `LICENSE` — the Singapore Open Data Licence version 1.0 text, reproduced from
+  https://data.gov.sg/open-data-licence on 1 Jan 2027, with a scope note: it
+  governs the archived Government of Singapore datasets and does not state a
+  licence for this repository's own code.
+- `NOTICE` — the attribution notice in the licence's example form (data.gov.sg,
+  accessed 2027-01-01, Singapore Open Data Licence version 1.0, licence URL),
+  every archived source with dataset id, publisher, file and record count, the
+  dataset catalogue (5,628 records across 563 listing pages, 74 agencies), the
+  derived-data note, and the "not endorsed by, affiliated with, or officially
+  connected to the Government of Singapore or GovTech" disclaimer.
+- `docs/ARCHITECTURE.md` — sources and endpoints (catalogue listing, download
+  initiate + presigned CSV, dataset pages), the source CSV columns, snapshot
+  layout and `manifest.json` fields, the `refresh.py` and `build.py` pipelines,
+  the explorer's search/filter/sort/paging features (100 rows per page, six
+  sorts), refresh cadence (manual; snapshots dated and kept), API rate limits
+  and failure handling (2 downloads / 10 s published, 429 observed, 10 s pause +
+  8 s × attempt backoff, partial-snapshot refusal), deploy notes and known
+  limits.
+- `README.md` — new Data dictionary section: every dataset field (`dataset_id`,
+  `name`, `agency`, `format`, `updated`, `age`, `coverage_start`,
+  `coverage_end`, `description`, `deprecated`, plus raw `catalogue.json` names
+  for `createdAt`/`status`) and every record field, with the fixed `D`/`R` row
+  order `build.py::encode_payload` emits; refresh-cadence note; links to
+  `NOTICE`/`LICENSE`/`docs/ARCHITECTURE.md`; the deploy upload set now includes
+  `NOTICE` and `LICENSE` so attribution travels with the site. The deploy URL
+  itself stays pending (G5, `t_38e6feba`).
+- `tests/test_docs.py` — 21 tests asserting the above against the repo and the
+  code: licence and attribution phrases, every source id/publisher/file/record
+  count from `manifest.json`, ARCHITECTURE's rate-limit numbers against
+  `refresh.py` constants, page size and sort options against
+  `templates/explorer.html`, the search haystack fields, documented row order
+  against `build.py`, relative Markdown links resolve, and no unpublished site
+  URL is claimed live. Suite: **133 tests OK**.
+
+Fixed in this stage while documenting: the deploy `upload` list (README and
+`.vercelignore` comment) now names `NOTICE` and `LICENSE`, which sit at the repo
+root and were already uploaded; the roadmap's mandate paragraph no longer
+describes the superseded 2026-11-06 snapshot.
+
 ## Current gaps
 
 Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
@@ -119,7 +166,7 @@ Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
 | G6 | **Theme and accessibility.** Hard-coded dark palette only: no `prefers-color-scheme` (Eddy 30 Dec decision: follow device setting, dark default), no Kytosyn design-system tokens (v1.2), no `<label>`s on the 5 controls, no `aria-live` on the result count, no `theme-color`, no favicon/description/OG tags. | `index.html` counts: `prefers-color-scheme` 0, `aria-` 0, `<label` 0, `kyt-` 0 | P1 |
 | G7 | **Unescaped data interpolation.** Agency option list is built with `innerHTML` from raw dataset strings; `format` is interpolated into a class name unvalidated (`esc()` is only used for name/agency in rows). All values originate from the external API, so this is a hardening item, not a live exploit. **Partly fixed:** agency/category options use `textContent`, row strings are escaped and the dataset date cell (`lastUpdatedAt`) is escaped too (Tests fixture), `kind` is validated by `esc()`. Full design/ARIA/contrast pass is stage 5. | `index.html` script section; `tests/test_ui.py` | P1 |
 | G8 | **Explorer usability limits.** The old view truncated at 3,000 of 4,665 rows with only a text hint and no paging; search covered name + agency only; `covStart`/`covEnd` were embedded but never displayed. **Partly fixed in MVP:** 100-row paging over the whole 26,241-row archive, coverage dates rendered under the dataset title, descriptions searched for contract/tender rows, deprecated flag shown. Dataset description search and a full design pass are stage 5. | `index.html` `render()`; payload measurement | P1 |
-| G9 | **Licence/attribution hygiene.** Attribution is in README and page footer, but there is no `LICENSE`/`NOTICE` file and `catalogue.json` carries no retrieval date/licence field. | repo root | P1 |
+| G9 | **Licence/attribution hygiene.** Attribution is in README and page footer, but there is no `LICENSE`/`NOTICE` file and `catalogue.json` carries no retrieval date/licence field. **Fixed in Docs (stage 4):** `LICENSE` holds the Singapore Open Data Licence v1.0 text, `NOTICE` holds the attribution notice, every source id/publisher/record count and the independence disclaimer, and `tests/test_docs.py` pins both; the page footer, README and `manifest.json`/page `META` carry the licence name and URL. `catalogue.json` still has no per-record retrieval date or licence field — the snapshot date and licence live in `manifest.json` (per-record fields would change the snapshot format). | repo root; `tests/test_docs.py` | P1 |
 | G10 | **Mandate scope gap.** The mirror covered the data.gov.sg catalogue's *metadata* only. **Addressed in MVP:** row-level public money records archived from four data.gov.sg datasets and searchable in the same explorer — 17,825 contract awards + 639 no-award tenders (Government Procurement via GeBIZ), 589 state property tenders (SLA), 1,560 budget lines (MOF Total Expenditure + Fiscal Position) — with agency, category, date-range and SGD value filters. Not covered: dataset *downloads* (contents), and non-API sources (GeBIZ portal, budget PDFs) — backlog/Eddy decision. | `data/2027-01-01/sources/`; `docs/AUDIT.md` §C | P2 → done in MVP |
 
 ## Stages and acceptance checks

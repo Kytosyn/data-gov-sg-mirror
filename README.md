@@ -50,6 +50,59 @@ title, agency.
 
 ---
 
+## Data dictionary
+
+Two row shapes share one table. The **Field** column is the canonical name; the
+raw archive files in `data/2027-01-01/` keep the publisher's field names, and
+the explorer embeds each row compactly in `index.html` (see
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the pipeline).
+
+### Dataset rows (5,628 — one per data.gov.sg dataset)
+
+| Field | Raw `catalogue.json` | Explorer (`D` row) | Type | Meaning |
+|---|---|---|---|---|
+| `dataset_id` | `datasetId` | position 0, shown as the title link and searched as `ref` | string | data.gov.sg dataset id (`d_…`) |
+| `name` | `name` | position 1 (`title`) | string | dataset title |
+| `agency` | `managedByAgencyName` | position 2, index into `AG` | string | publishing agency (74 in this snapshot) |
+| `format` | `format` | position 3, index into `CAT` (the dataset's category) | enum | `CSV`, `GEOJSON`, `XLSX`, `API` or `PDF` |
+| `updated` | `lastUpdatedAt` | position 4 (`date`) | ISO 8601 timestamp | last update reported by data.gov.sg |
+| `age` | — (derived) | position 5 | integer days or blank | snapshot date − `updated` date; drives the age badge and the staleness buckets |
+| `coverage_start` | `coverageStart` | position 6 (`covStart`) | date string, may be empty | start of the dataset's temporal coverage |
+| `coverage_end` | `coverageEnd` | position 7 (`covEnd`) | date string, may be empty | end of the dataset's temporal coverage |
+| `description` | `description` | not embedded yet | string, may be empty | free-text description; archived and counted under data quality, not yet shown or searched by the explorer (stage 5) |
+| `deprecated` | `isDeprecated` | position 8 | boolean | flagged deprecated by data.gov.sg; shown as a `deprecated` badge |
+| `created_at` | `createdAt` | not embedded | ISO 8601 timestamp | dataset creation time as published |
+| `status` | `status` | not embedded | string | dataset status as published (`active` for all 5,628) |
+
+Explorer `D` row, in fixed order: `id`, `name`, `agency`, `category`, `updated`, `age`, `covStart`, `covEnd`, `deprecated`.
+
+### Contract, tender and budget rows (20,613)
+
+The four sources are archived verbatim in `data/2027-01-01/sources/` and
+normalised into one shape (rules in `build.py`, details in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §5).
+
+| Field | Explorer (`R` row) | Type | Meaning |
+|---|---|---|---|
+| `kind` | position 0, index into `KINDS` (the Collection badge) | enum | `contract`, `tender` or `budget` |
+| `title` | position 1 (Title) | string | GeBIZ: the tender description. SLA: `<location> — <uses>`. Expenditure: `<ministry>: <type> expenditure, FY<year> (<basis>)`. Fiscal: `<item>: <category>, <year> (<basis>)` |
+| `agency` | position 2, index into `AG` | string | GeBIZ: agency as published. SLA: Singapore Land Authority. Budget: Ministry of Finance |
+| `category` | position 3, index into `CAT` | string | GeBIZ: keyword classifier result (`Others`, `Construction & works`, …). SLA: `State property`. Expenditure: the source `sector`. Fiscal: the source `category` |
+| `date` | position 4 | ISO date or blank | GeBIZ award date (`d/m/yyyy` → ISO). SLA award or closing date. Expenditure: FY start `<FY>-04-01`. Fiscal: `<year>-01-01` |
+| `value` | position 5 | number or blank | SGD: awarded amount (`contract`), monthly rent (`SGD/month`), budget line (S$ millions × 1,000,000). Blank for no-award tenders and non-numeric SLA values |
+| `unit` | position 6, index into `UNITS` | enum | `SGD` or `SGD/month` (rendered as `SGD` or `/mo`) |
+| `party` | position 7 | string | GeBIZ: awarded supplier. SLA: successful bidder. Blank for budget rows |
+| `ref` | position 8 | string | GeBIZ: tender number. Blank for SLA and budget rows |
+| `note` | position 9, index into `NOTE` | string | GeBIZ: award status (or `No award`). SLA: mode of allocation. Expenditure: `FY<year> <basis>`. Fiscal: `<year> <basis>` |
+
+Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`, `value`, `unit`, `party`, `ref`, `note`.
+
+Value units differ per collection and must not be summed across them: contract
+awards are totals, SLA figures are monthly rent, budget lines are S$ millions
+scaled to SGD, and fiscal balance lines can be negative.
+
+---
+
 ## Data quality findings (snapshot 2027-01-01)
 
 All figures below are computed from `data/2027-01-01/`; the full audit, including
@@ -159,6 +212,12 @@ python3 build.py --check    # exit 1 if index.html does not match a fresh build
 the same `catalogue.json`, source CSVs, `manifest.json` and `index.html`
 (verified on two consecutive live runs on 1 Jan 2027).
 
+**Refresh cadence.** Snapshots are taken on demand — there is no scheduler yet
+(backlog). `refresh.py` names each snapshot with the date it was fetched (today
+in Asia/Singapore, or `--date`); every snapshot stays under `data/` and the
+explorer is always built from the latest. The pipeline, snapshot layout and API
+rate limits are documented in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ---
 
 ## Deploy
@@ -167,8 +226,9 @@ The site is a static tree for Vercel (team **kytosyns-projects**, free plan, no
 paid add-ons). `vercel.json` pins the project to static output with no build
 step — `framework: null`, empty `buildCommand` and `installCommand`,
 `outputDirectory: "."` — and `.vercelignore` limits the upload to `index.html`,
-the dated `data/` archive, `README.md` and the Vercel config (tests, docs,
-templates and Python sources stay in Git only). Every response carries
+the dated `data/` archive, `README.md`, `NOTICE`, `LICENSE` and the Vercel
+config (tests, docs, templates and Python sources stay in Git only), so the
+attribution and licence travel with the deployed site. Every response carries
 `Cache-Control: public, max-age=0, must-revalidate`, so a new snapshot is
 visible as soon as a deployment lands.
 
@@ -244,6 +304,14 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   fails on a stale page or a corrupt archive file); the browser check runs
   against the HTTP origin too. Skipped browser part when Node or Chromium is
   missing.
+- `tests/test_docs.py` — the documentation matches the repository: `LICENSE`
+  carries the Singapore Open Data Licence v1.0 text, `NOTICE` carries the
+  attribution notice, every archived source (id, publisher, file, record count)
+  and the independence disclaimer; `docs/ARCHITECTURE.md` covers every source,
+  endpoint, snapshot file, the explorer's page size, sort/filter controls and
+  rate-limit setting the code implements; this README's data dictionary covers
+  every field, in the same order the builder emits; every relative Markdown
+  link resolves; no unpublished site URL is claimed live.
 
 ---
 
@@ -267,7 +335,13 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   counts and the archive, against a live URL (`--url`) or a locally served copy
   of the upload set (`--local`)
 - `docs/AUDIT.md` — audit of the mirror and of the available sources
+- `docs/ARCHITECTURE.md` — sources and endpoints, pipeline, snapshot layout,
+  refresh cadence, API limits, search features, deploy notes
 - `docs/ROADMAP.md` — gaps and stage acceptance checks
+- `LICENSE` — Singapore Open Data Licence version 1.0 (governing the archived
+  Government of Singapore datasets) and the scope of this file
+- `NOTICE` — attribution notice, archived datasets with ids and record counts,
+  derived-data note and the independence disclaimer
 
 ---
 
@@ -279,3 +353,6 @@ Data Licence version 1.0** (https://data.gov.sg/open-data-licence).
 
 This is an independent archive. It is **not** endorsed by, affiliated with, or
 officially connected to the Government of Singapore or GovTech.
+
+The full notice, with every dataset id and publisher, is in
+[`NOTICE`](NOTICE); the licence text is in [`LICENSE`](LICENSE).

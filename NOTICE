@@ -1,0 +1,64 @@
+NOTICE — attribution and independence
+=====================================
+
+Repository: `Kytosyn/data-gov-sg-mirror` — "SG Government Data Archive — offline
+mirror"
+Snapshot: 2027-01-01, retrieved on 1 Jan 2027 (SGT)
+
+Attribution
+-----------
+
+Contains information from the data.gov.sg datasets listed below, accessed on
+2027-01-01 from https://data.gov.sg, which is made available under the terms of
+the Singapore Open Data Licence version 1.0
+(https://data.gov.sg/open-data-licence).
+
+The same notice appears in the page footer of `index.html` and in the
+[README](README.md#attribution); the licence text is in [LICENSE](LICENSE).
+
+Datasets archived in this snapshot
+----------------------------------
+
+| Dataset | data.gov.sg dataset id | Publisher | Archived file | Records |
+|---|---|---|---|---|
+| Government Procurement via GeBIZ | `d_acde1106003906a75c3fa052592f2fcb` | Ministry of Finance | `data/2027-01-01/sources/gebiz_procurement.csv` | 18,464 |
+| SLA Tender and Bidding Results Information | `d_2057d332317dd0d045e392fe4e9aca57` | Singapore Land Authority | `data/2027-01-01/sources/sla_tender_results.csv` | 589 |
+| Government Total Expenditure | `d_00f95040967791729d51bd7cd6af2355` | Ministry of Finance | `data/2027-01-01/sources/government_total_expenditure.csv` | 1,200 |
+| Government Fiscal Position | `d_0f0800a6b2b4b391daffcd88b2cc97fd` | Ministry of Finance | `data/2027-01-01/sources/government_fiscal_position.csv` | 360 |
+
+Also archived: the data.gov.sg dataset catalogue — 5,628 dataset records across
+563 listing pages, published by 74 agencies — retrieved through the public
+listing API on 2027-01-01 and stored in `data/2027-01-01/catalogue.json`.
+
+Derived data
+------------
+
+The explorer derives some fields from the archived datasets: the procurement
+`category` is a keyword classification of the free-text tender description
+(`build.py::CATEGORY_RULES`), `age` is the number of days between a dataset's
+last update and the snapshot date, and dates and values are normalised as
+described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Derived fields are
+not published by the Government of Singapore.
+
+Independence
+------------
+
+This is an independent archive built by Kytosyn Technologies. It is not
+endorsed by, affiliated with, or officially connected to the Government of
+Singapore or GovTech. The Government of Singapore does not endorse this archive
+or its use.
+
+No warranty
+-----------
+
+The archived datasets are provided on an "as is" and "as available" basis,
+without warranties of any kind, as set out in the Singapore Open Data Licence
+version 1.0 — see [LICENSE](LICENSE).
+
+Licence text and source
+-----------------------
+
+- Licence: Singapore Open Data Licence version 1.0 — canonical text at
+  https://data.gov.sg/open-data-licence, reproduced in [LICENSE](LICENSE).
+- Archived data: https://data.gov.sg (each archived source is linked to its
+  dataset page in the explorer footer and in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
