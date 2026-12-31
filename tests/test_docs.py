@@ -19,7 +19,8 @@ documentation matches the repository and the code:
   ``refresh.py`` and every record field, and its documented row order matches
   what ``build.encode_payload`` emits;
 * every relative Markdown link in the docs resolves to a file in the repo, and
-  no unpublished site URL is claimed live.
+  the README names the live deployment URL (not a placeholder) together with
+  the ``verify_deploy.py --url`` check for it.
 """
 from __future__ import annotations
 
@@ -231,11 +232,14 @@ class InternalLinkTests(unittest.TestCase):
 
 
 class ReleaseDocsTests(unittest.TestCase):
-    def test_readme_does_not_claim_an_unpublished_site(self):
+    def test_readme_records_the_live_deployment(self):
         readme = read("README.md")
-        self.assertNotRegex(readme, r"https://[A-Za-z0-9-]+\.vercel\.app")
-        self.assertIn("<project>.vercel.app", readme)
-        self.assertIn("not published yet", readme)
+        live = "https://data-gov-sg-mirror.vercel.app"
+        self.assertIn(live, readme)
+        self.assertIn("verify_deploy.py --url %s" % live, readme)
+        self.assertNotIn("<project>.vercel.app", readme)
+        self.assertNotIn("not published yet", readme)
+        self.assertNotIn("not live yet", readme)
 
     def test_roadmap_records_the_docs_stage(self):
         roadmap = read("docs", "ROADMAP.md")

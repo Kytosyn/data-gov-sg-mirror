@@ -15,8 +15,8 @@ Licence**.
 index.html      ← double-click, works fully offline, no server needed
 ```
 
-Live site: not published yet — see [Deploy](#deploy) for the Vercel project and
-the one outstanding import step.
+Live site: **https://data-gov-sg-mirror.vercel.app** — see [Deploy](#deploy) for
+the Vercel project, deploy commands and verification.
 
 One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
@@ -272,11 +272,13 @@ attribution and licence travel with the deployed site. Every response carries
 `Cache-Control: public, max-age=0, must-revalidate`, so a new snapshot is
 visible as soon as a deployment lands.
 
-One-time import (Vercel dashboard, by Eddy): import `Kytosyn/data-gov-sg-mirror`
-into team `kytosyns-projects`, framework preset **Other**, root directory `.`,
-build and install commands empty (the committed `vercel.json` already says so).
-After that the Vercel GitHub integration deploys on every push to `master`; a
-checkout can also deploy from the CLI once linked:
+The Vercel project **data-gov-sg-mirror** (team `kytosyns-projects`, free plan,
+`prj_CCGvgRF0XFm1zLNSyzc5ngD5qUzH`) is linked to `Kytosyn/data-gov-sg-mirror`
+with framework preset **Other**, root directory `.`, and empty build and install
+commands (the committed `vercel.json` says the same). The project's production
+branch is `master`, so the Vercel GitHub integration deploys every push there;
+the production URL is **https://data-gov-sg-mirror.vercel.app**. A checkout can
+also deploy from the CLI:
 
 ```bash
 npx vercel link --scope kytosyns-projects --project data-gov-sg-mirror
@@ -293,7 +295,7 @@ without any Vercel access:
 
 ```bash
 python3 verify_deploy.py --local                              # staged upload set over HTTP
-python3 verify_deploy.py --url https://<project>.vercel.app   # live deployment
+python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app   # live deployment
 python3 verify_deploy.py --local --no-browser                 # skip the Chromium check
 ```
 
@@ -305,12 +307,16 @@ searches, filters, sorts and pages the served page (180 assertions: controls
 and labels, ARIA live region, theme emulation, embedded fonts, description
 search, freshness filter, escaping and search latency).
 
-**Status (1 Jan 2027):** configuration, upload set and verification are in the
-repository and pass locally (`verify_deploy.py --local`: 15 checks passed). The
-production URL is **not live yet** — no Vercel project is linked to this repo in
-team `kytosyns-projects` and there is no Vercel credential on the host, so the
-dashboard import above is the one outstanding step. The URL is recorded here
-once it answers 200.
+**Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app, deployed
+by Vercel from `master` at commit `d5584f9`. `python3 verify_deploy.py --local`
+passes 15/15, and the post-deploy check
+`python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` passes
+**15/15** (0 failed, 0 skipped) against production: HTTP 200, the served page is
+byte-identical to the repo `index.html` (sha256 `0c82c7d2…6357d57`, 7,461,531
+bytes), snapshot `2027-01-01` with 5,628 datasets / 17,825 contracts / 1,228
+tenders / 1,560 budget lines, the archive `manifest.json` and all five archive
+files match `manifest.json` sha256 and record counts, and 180 headless-Chromium
+assertions pass.
 
 ---
 
@@ -361,7 +367,9 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   endpoint, snapshot file, the explorer's page size, sort/filter controls and
   rate-limit setting the code implements; this README's data dictionary covers
   every field, in the same order the builder emits; every relative Markdown
-  link resolves; no unpublished site URL is claimed live.
+  link resolves; the README names the live deployment URL and documents
+  `verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` as the
+  post-deploy check.
 
 ---
 

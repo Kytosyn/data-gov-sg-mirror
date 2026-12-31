@@ -375,21 +375,25 @@ paid add-ons):
   `NOTICE`, `LICENSE`, `vercel.json` and `.vercelignore`; keeps `tests/`,
   `docs/`, `templates/`, `__pycache__/`, `*.py`, `.git`, `.vercel` in Git only.
 - `verify_deploy.py` — `--local` stages that upload set and serves it over HTTP
-  on 127.0.0.1; `--url https://<project>.vercel.app` runs the same checks
-  against a live site. Checks: HTTP 200, served page byte-identical to the repo
-  `index.html`, snapshot date and dataset/record counts in the page, archive
+  on 127.0.0.1; `--url https://data-gov-sg-mirror.vercel.app` runs the same
+  checks against the live site. Checks: HTTP 200, served page byte-identical to
+  the repo `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
   sha256 and record count, plus the 180-assertion headless-Chromium UI check
   over HTTP (controls and labels, ARIA live region, theme emulation, embedded
   fonts, description search, freshness filter, escaping and search latency).
-- **Status (1 Jan 2027):** configuration and local verification pass
-  (`verify_deploy.py --local` → 15/15); the Vercel project import is the one
-  outstanding step (see the README Deploy section and `docs/ROADMAP.md` G5).
-  There is no Vercel credential on this host.
+- **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
+  Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
+  to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on
+  push). `verify_deploy.py --local` and `verify_deploy.py --url
+  https://data-gov-sg-mirror.vercel.app` both pass 15/15 (see the README
+  Deploy section and `docs/ROADMAP.md` G5). There is no Vercel credential on
+  this host; CLI deploys would need a link/token, Git pushes deploy by
+  integration.
 
 Commands: `python3 verify_deploy.py --local`; the live check is
-`python3 verify_deploy.py --url https://<project>.vercel.app`; the suite is
-`python3 -m unittest discover -s tests -t .`.
+`python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app`; the
+suite is `python3 -m unittest discover -s tests -t .`.
 
 ---
 
