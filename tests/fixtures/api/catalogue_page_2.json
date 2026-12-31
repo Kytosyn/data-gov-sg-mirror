@@ -1,0 +1,46 @@
+{
+  "code": 0,
+  "data": {
+    "datasets": [
+      {
+        "datasetId": "d_002ee7469e2b86728d07eea0a068e9b3",
+        "createdAt": "2024-10-24T17:13:20+08:00",
+        "name": "Malay Resident Population by Age Group, Dialect Group and Sex (Census of Population 2010)",
+        "status": "active",
+        "isDeprecated": false,
+        "description": "Source: SINGAPORE DEPARTMENT OF STATISTICS\r\n\r\nSurvey period: Census of Population 2010\r\n\r\nAdapted from: https://tablebuilder.singstat.gov.sg/table/CT/8533",
+        "format": "CSV",
+        "lastUpdatedAt": "2026-11-19T16:14:03+08:00",
+        "managedByAgencyName": "Singapore Department of Statistics"
+      },
+      {
+        "datasetId": "d_0034746f51f894e005e846550bff78fa",
+        "createdAt": "2024-10-24T19:14:03+08:00",
+        "name": "Resident Population Aged 15 Years and Over by Planning Area and Highest Qualification Attained (Census of Population 2010)",
+        "status": "active",
+        "isDeprecated": false,
+        "description": "Source: SINGAPORE DEPARTMENT OF STATISTICS\r\n\r\nSurvey period: Census of Population 2010\r\n\r\nFootnotes: Notes: Planning areas refer to areas demarcated in the Urban Redevelopment Authority's Master Plan 2008. Data exclude residents who were students.\r\n\r\nAdapted from: https://tablebuilder.singstat.gov.sg/table/CT/8629",
+        "format": "CSV",
+        "lastUpdatedAt": "2026-11-19T16:22:15+08:00",
+        "managedByAgencyName": "Singapore Department of Statistics"
+      },
+      {
+        "datasetId": "d_0014a7b5fa44981567b4c99c7a126630",
+        "createdAt": "2016-05-30T18:35:15+08:00",
+        "name": "Number of CPF members as at end of quarter",
+        "status": "active",
+        "isDeprecated": false,
+        "description": "A CPF member refers to a person who has a positive CPF balance in any of his CPF accounts.\r\nFigures are rounded to the nearest ten thousands.",
+        "format": "CSV",
+        "lastUpdatedAt": "2026-12-11T09:26:04+08:00",
+        "managedByAgencyName": "Central Provident Fund Board",
+        "coverageStart": "2004-01-01T08:00:00+08:00",
+        "coverageEnd": "2026-09-30T23:59:59+08:00"
+      }
+    ],
+    "pages": 2,
+    "rowCount": 3,
+    "totalRowCount": 6
+  },
+  "errorMsg": ""
+}

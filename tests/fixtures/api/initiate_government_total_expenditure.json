@@ -1,0 +1,8 @@
+{
+  "code": 0,
+  "data": {
+    "message": "Fixture recorded from data.gov.sg initiate-download (HTTP 201). The short-lived presigned S3 url is replaced with a non-network placeholder.",
+    "url": "https://fixture.invalid/data/government_total_expenditure.csv"
+  },
+  "errorMsg": ""
+}

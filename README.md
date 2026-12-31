@@ -158,6 +158,35 @@ the same `catalogue.json`, source CSVs, `manifest.json` and `index.html`
 
 ---
 
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -t .    # whole suite, offline, non-zero on failure
+```
+
+Stdlib `unittest` only — no network, no extra packages. The suite runs against
+the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
+
+- `tests/test_ingestion.py` — the fetch path (`refresh.py`) against recorded
+  data.gov.sg responses: pagination, canonical catalogue JSON, initiate-download
+  and CSV fetch, retry/backoff, atomic writes, all-or-nothing snapshot updates,
+  manifest hashes, byte-identical re-runs.
+- `tests/test_snapshots.py` — the committed snapshot: manifest sha256/counts,
+  catalogue schema, counts, age buckets, formats, record schema, `build.py`
+  determinism (byte-identical `index.html`, `--check`), embedded payload.
+- `tests/test_build.py` — date and number parsing, the keyword category
+  classifier, normalisation per source, payload encoding, escaping of hostile
+  data strings (`<>&"`, `</script>`).
+- `tests/test_readme.py` — every figure quoted in this README is recomputed from
+  `data/2027-01-01/` and compared.
+- `tests/test_ui.py` — loads `index.html` in headless Chromium (driven by
+  `tests/ui_browser_check.mjs` over the DevTools Protocol using Node's built-in
+  WebSocket, no npm packages) and exercises search, every filter, sorting,
+  paging, the empty state, and a hostile-strings fixture that must render
+  escaped. Skipped with a clear message if Node or Chromium is not installed.
+
+---
+
 ## Files
 
 - `index.html` — the explorer (5.3 MB, self-contained, built from the snapshot)
@@ -166,8 +195,12 @@ the same `catalogue.json`, source CSVs, `manifest.json` and `index.html`
 - `sources.py` — the source registry (dataset ids, publishers, endpoints)
 - `templates/explorer.html` — page template (CSS + JS) the builder fills in
 - `data/2027-01-01/` — the committed snapshot: `catalogue.json` (5,628 records),
-  `sources/*.csv` (the four public money datasets, verbatim), `manifest.json`
-  (counts and sha256 per file)
+  `manifest.json` (counts and sha256 per file), and `sources/` with
+  `gebiz_procurement.csv`, `sla_tender_results.csv`,
+  `government_total_expenditure.csv` and `government_fiscal_position.csv`
+  (verbatim downloads)
+- `tests/` — offline test suite, `tests/fixtures/api/` recorded API fixtures and
+  `tests/ui_browser_check.mjs` headless-browser driver
 - `docs/AUDIT.md` — audit of the mirror and of the available sources
 - `docs/ROADMAP.md` — gaps and stage acceptance checks
 

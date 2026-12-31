@@ -263,7 +263,7 @@ __PAYLOAD__
     $("rows").innerHTML = slice.map(function (r) {
       var valueCell = r.value == null ? '<span class="a-none">—</span>'
         : money(r.value) + (r.unit === "SGD/month" ? '<span class="a-none">/mo</span>' : "");
-      var dateCell = r.kind === "dataset" ? r.date + " " + ageLabel(r.age) : esc(r.date || "—");
+      var dateCell = r.kind === "dataset" ? esc(r.date) + " " + ageLabel(r.age) : esc(r.date || "—");
       return "<tr>" +
         '<td class="name">' + titleCell(r) + "</td>" +
         '<td><span class="tag k-' + esc(r.kind) + '">' + esc(KIND_LABEL[r.kind] || r.kind) + "</span></td>" +

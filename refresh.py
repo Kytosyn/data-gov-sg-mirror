@@ -57,15 +57,23 @@ def _get_json(url: str, attempts: int = 4, backoff: float = 2.0):
         except Exception as exc:  # noqa: BLE001 - retry any transport/decode error
             last = exc
             print(f"  retry {attempt}/{attempts} for {url}: {exc}")
-            time.sleep(backoff * attempt)
+            if attempt < attempts:
+                time.sleep(backoff * attempt)
     raise SystemExit(f"failed to fetch {url}: {last}")
 
 
 def _write_atomic(path: str, data: bytes) -> None:
     tmp = path + ".tmp"
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _sha256(data: bytes) -> str:
@@ -81,22 +89,35 @@ def _canonical_dataset(rec: dict) -> dict:
 
 
 def fetch_catalogue() -> tuple:
-    """Pull every listing page. Returns (records, pages, raw_bytes)."""
+    """Pull every listing page. Returns (records, pages, raw_bytes).
+
+    Refuses to return a partial listing: the page count must be reported, every
+    page up to it must carry records, and the total must match totalRowCount
+    when the API reports one.
+    """
     rows = []
-    page, pages = 1, None
+    page, pages, total = 1, None, None
     while pages is None or page <= pages:
         payload = _get_json(sources.CATALOGUE_PAGE_URL.format(page=page))
         data = payload.get("data") or {}
         if pages is None:
             pages = int(data.get("pages") or 0)
+            total = data.get("totalRowCount")
             print(f"  catalogue: {pages} pages, {data.get('totalRowCount', '?')} datasets reported")
+            if pages < 1:
+                raise SystemExit("catalogue listing did not report a page count; refusing to write a partial snapshot")
         batch = data.get("datasets") or []
         if not batch:
-            break
+            raise SystemExit(
+                f"catalogue listing page {page} of {pages} returned no datasets; refusing to write a partial snapshot")
         rows.extend(batch)
         if page % 50 == 0 or page == pages:
             print(f"  catalogue: page {page}/{pages} ({len(rows)} datasets)")
         page += 1
+    if total is not None and len(rows) != int(total):
+        raise SystemExit(
+            f"catalogue listing reported totalRowCount={total} but {len(rows)} datasets were fetched; "
+            "refusing to write a partial snapshot")
     if not rows:
         raise SystemExit("catalogue fetch returned no datasets")
     rows = [_canonical_dataset(r) for r in rows]
@@ -134,21 +155,29 @@ def snapshot_date_from_args(value: str | None) -> str:
 def refresh(date: str) -> str:
     snapshot_dir = os.path.join(DATA_DIR, date)
     src_dir = os.path.join(snapshot_dir, "sources")
-    os.makedirs(src_dir, exist_ok=True)
 
     print(f"refreshing snapshot {date} -> {os.path.relpath(snapshot_dir, ROOT)}")
     rows, pages, raw = fetch_catalogue()
-    _write_atomic(os.path.join(snapshot_dir, "catalogue.json"), raw)
     print(f"  catalogue.json: {len(rows)} datasets, {len(raw):,} bytes, sha256 {_sha256(raw)[:12]}")
 
-    manifest_sources = {}
+    # Download everything into memory first; the snapshot on disk is only touched
+    # once every request has succeeded, so a failed run leaves the previous
+    # snapshot and manifest intact.
+    downloads = []
     for index, src in enumerate(sources.SOURCES):
         if index:
             time.sleep(DOWNLOAD_PAUSE_SECONDS)
         print(f"  fetching {src['key']} ({src['dataset_id']})…")
         data = fetch_source_csv(src["dataset_id"])
-        _write_atomic(os.path.join(src_dir, src["file"]), data)
         n_rows = _count_csv_rows(data)
+        downloads.append((src, data, n_rows))
+        print(f"    {src['file']}: {n_rows} rows, {len(data):,} bytes, sha256 {_sha256(data)[:12]}")
+
+    os.makedirs(src_dir, exist_ok=True)
+    _write_atomic(os.path.join(snapshot_dir, "catalogue.json"), raw)
+    manifest_sources = {}
+    for src, data, n_rows in downloads:
+        _write_atomic(os.path.join(src_dir, src["file"]), data)
         manifest_sources[src["key"]] = {
             "datasetId": src["dataset_id"],
             "title": src["title"],
@@ -158,7 +187,6 @@ def refresh(date: str) -> str:
             "records": n_rows,
             "sha256": _sha256(data),
         }
-        print(f"    {src['file']}: {n_rows} rows, {len(data):,} bytes, sha256 {_sha256(data)[:12]}")
 
     manifest = {
         "snapshot": date,
