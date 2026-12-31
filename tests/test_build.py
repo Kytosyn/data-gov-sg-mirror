@@ -200,13 +200,25 @@ class NormaliseDatasetsTests(unittest.TestCase):
         self.assertEqual(b["covStart"], "2020-01-01T00:00:00+08:00")
         self.assertEqual(b["covEnd"], "2026-01-01T00:00:00+08:00")
         self.assertTrue(b["deprecated"])
+        self.assertEqual(b["description"], "")
         self.assertEqual(b["date"] if "date" in b else b["updated"], "2026-12-02T00:00:00+08:00")
+
+    def test_description_is_whitespace_normalised(self):
+        rows = [{"datasetId": "d_c", "name": "Gamma",
+                 "description": "  Source:  Agency\r\n\r\nSurvey period:\t2024  \n footnotes: a & b "}]
+        out = build.normalise_datasets(rows, dt.date(2027, 1, 1))
+        self.assertEqual(out[0]["description"], "Source: Agency Survey period: 2024 footnotes: a & b")
+        # key order matches the README data dictionary and the payload row order
+        self.assertEqual(list(out[0].keys()),
+                         ["id", "name", "agency", "category", "updated", "age",
+                          "covStart", "covEnd", "deprecated", "description"])
 
     def test_missing_fields_default(self):
         out = build.normalise_datasets([{"datasetId": "d_x"}], dt.date(2027, 1, 1))
         self.assertEqual(out[0], {
             "id": "d_x", "name": "", "agency": "", "category": "", "updated": "",
             "age": None, "covStart": "", "covEnd": "", "deprecated": False,
+            "description": "",
         })
 
 
@@ -230,9 +242,9 @@ class EncodePayloadTests(unittest.TestCase):
     def test_shapes_and_indices(self):
         datasets = [
             {"id": "d_1", "name": "One", "agency": "B", "category": "CSV", "updated": "u", "age": 1,
-             "covStart": "", "covEnd": "c", "deprecated": False},
+             "covStart": "", "covEnd": "c", "deprecated": False, "description": "first"},
             {"id": "d_2", "name": "Two", "agency": "A", "category": "PDF", "updated": "u", "age": None,
-             "covStart": "s", "covEnd": "", "deprecated": True},
+             "covStart": "s", "covEnd": "", "deprecated": True, "description": ""},
         ]
         records = [
             {"kind": "contract", "title": "C", "agency": "A", "category": "CSV", "date": "2025-01-01",
@@ -261,8 +273,8 @@ class EncodePayloadTests(unittest.TestCase):
         self.assertEqual(meta["categories"], 2)
         self.assertEqual(meta["catalogueSha256"], "abc")
         self.assertEqual(payload["D"], [
-            ["d_1", "One", 1, 0, "u", 1, "", "c", False],
-            ["d_2", "Two", 0, 1, "u", None, "s", "", True],
+            ["d_1", "One", 1, 0, "u", 1, "", "c", False, "first"],
+            ["d_2", "Two", 0, 1, "u", None, "s", "", True, ""],
         ])
         self.assertEqual(payload["R"], [
             [1, "C", 0, 0, "2025-01-01", 10, 0, "P", "R", 1],
@@ -288,6 +300,12 @@ class RenderEscapingTests(unittest.TestCase):
         self.assertIn("Dataset With Hostile ID", names)
         titles = [row[1] for row in self.payload["R"]]
         self.assertIn(helpers.HOSTILE_NAME, titles)
+        # the dataset description (position 9) round-trips too, with its markup intact
+        descs = [row[9] for row in self.payload["D"]]
+        self.assertIn(helpers.HOSTILE_DESC, descs)
+        formats = [row[3] for row in self.payload["D"]]
+        self.assertTrue(all(isinstance(i, int) and i >= 0 for i in formats))
+        self.assertIn(self.payload["CAT"].index(helpers.HOSTILE_FORMAT), formats)
 
     def test_no_extra_closing_script_tag(self):
         # the only thing that can break out of a <script> element is "</script"

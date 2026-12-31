@@ -1,13 +1,13 @@
 # Architecture — how the archive is fetched, stored, built and served
 
-Card: `t_cc27d239` (Docs, stage 4/5) · Verified 1 Jan 2027 (SGT)
+Card: `t_cdf0e782` (Polish, stage 5/5) · Verified 1 Jan 2027 (SGT)
 Repo: `Kytosyn/data-gov-sg-mirror`
 
 This is the operator's reference: where the data comes from, how a snapshot is
 laid out, how `refresh.py` and `build.py` turn it into `index.html`, what the
-explorer can search, what the API limits are, and how the site is deployed.
-Attribution and the licence are in [`../NOTICE`](../NOTICE) and
-[`../LICENSE`](../LICENSE).
+explorer can search, how the design system is embedded, what the API limits
+are, and how the site is deployed. Attribution and the licence are in
+[`../NOTICE`](../NOTICE) and [`../LICENSE`](../LICENSE).
 
 ---
 
@@ -20,8 +20,11 @@ build service:
 |---|---|---|---|
 | Source registry | `sources.py` | — | — (constants only) |
 | Ingest | `refresh.py` | data.gov.sg public API | `data/<YYYY-MM-DD>/` and `index.html` |
-| Build | `build.py` | `data/<YYYY-MM-DD>/` + `templates/explorer.html` | `index.html` |
+| Build | `build.py` | `data/<YYYY-MM-DD>/`, `templates/explorer.html`, `templates/explorer.css`, `templates/kytosyn/` | `index.html` |
 | Template | `templates/explorer.html` | placeholders filled by `build.py` | — |
+| Product stylesheet | `templates/explorer.css` | design tokens (`var(--kyt-*)`) | — (inlined at build) |
+| Design-system copies | `templates/kytosyn/` | written by `sync_design.py`; never hand-edited | — (inlined at build) |
+| Design-system sync | `sync_design.py` | `/home/hermes/kytosyn-design-system` | `templates/kytosyn/` + `MANIFEST.json` |
 | Static config | `vercel.json` | — | headers for the deployed site |
 | Upload filter | `.vercelignore` | — | what Vercel does not upload |
 | Deploy verification | `verify_deploy.py` | upload set or live URL | — |
@@ -190,8 +193,10 @@ Steps:
      trimmed), `category` (the dataset `format`), `updated` (`lastUpdatedAt`),
      `age` (days from the update date to the snapshot date, blank when the date
      is missing or invalid), `covStart` / `covEnd` (`coverageStart` /
-     `coverageEnd`), `deprecated` (`isDeprecated`). Sorted by folded name, then
-     id.
+     `coverageEnd`), `deprecated` (`isDeprecated`), `description`
+     (whitespace-normalised — runs of whitespace collapse to one space and the
+     ends are trimmed; the verbatim text stays in `catalogue.json`). Sorted by
+     folded name, then id.
    - GeBIZ rows: `award_date` is `d/m/yyyy` (day first) → ISO date;
      `tender_detail_status == "Awarded to No Suppliers"` becomes a **tender**
      with no value and note `No award`, every other row a **contract** with the
@@ -216,12 +221,21 @@ Steps:
 4. **Encode the compact payload** embedded in the page (`build.encode_payload`):
    `META` (snapshot, licence, counts, source list), `AG` (agencies), `CAT`
    (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `D` (dataset
-   rows) and `R` (record rows), with agencies/categories/notes/units/kinds
-   stored as indexes into the string tables.
-5. **Render** `templates/explorer.html`: title, subtitle, source list, snapshot
-   date and the payload block. JSON is inlined with `</` → `<\/` and U+2028 /
-   U+2029 escaped (`build.js_json`) so data strings cannot break out of the
-   `<script>` element; row strings are HTML-escaped at render time.
+   rows: `id`, `name`, agency index, format index, `updated`, `age`, `covStart`,
+   `covEnd`, `deprecated`, `description`) and `R` (record rows), with
+   agencies/categories/notes/units/kinds stored as indexes into the string
+   tables.
+5. **Assemble the stylesheet and render** `templates/explorer.html`:
+   - the page's single `<style>` block is the inlined Kytosyn design tokens
+     (each `@font-face` `url("./brand/fonts/…")` is replaced by a
+     `data:font/woff2;base64,…` URI read from `templates/kytosyn/fonts/`), then
+     `kytosyn-components.css`, then the product layer `templates/explorer.css`;
+   - the title, Open Graph title, subtitle, source list, snapshot date and the
+     inline SVG favicon (`data:image/svg+xml,…`) are HTML-escaped/interpolated
+     from the payload;
+   - the payload block is inlined with `</` → `<\/` and U+2028 / U+2029
+     escaped (`build.js_json`) so data strings cannot break out of the
+     `<script>` element; row strings are HTML-escaped at render time.
 
 Determinism: no wall-clock time is read, ordering is fixed and JSON separators
 are fixed, so the same snapshot directory always produces the same
@@ -231,34 +245,82 @@ are fixed, so the same snapshot directory always produces the same
 
 ## 6. The explorer — search features
 
-`index.html` is one self-contained file (no network, no server): the payload is
-inline and the UI is vanilla JavaScript in the page.
+`index.html` is one self-contained file (no network, no server; 7.5 MB raw,
+~1.7 MB gzipped): the payload and the stylesheet are inline and the UI is
+vanilla JavaScript in the page.
 
 - **Rows**: 26,241 in total — 5,628 datasets plus 20,613 contract, tender and
   budget records.
 - **Search** (`q`): every whitespace-separated term must match (case-insensitive
-  substring) anywhere in `title`, `agency`, `category`, `party`, `ref`, `note`.
-  Dataset rows search their name and agency; contract/tender/budget rows also
-  search supplier/bidder, tender reference and the note/status.
+  substring) anywhere in `title`, `agency`, `category`, `party`, `ref`, `note`,
+  `desc` (the dataset `description`; record rows have no `desc`). Dataset rows
+  search their name, agency, format and description; contract/tender/budget
+  rows also search supplier/bidder, tender reference and the note/status.
 - **Filters**: collection `kind` (`dataset`, `contract`, `tender`, `budget`),
-  `agency`, `cat` (category — formats for dataset rows, classifier/sector for
-  record rows), date range `dfrom` / `dto` (ISO date comparison), and SGD value
-  range `vmin` / `vmax` (numeric rows only; blanks are excluded when a value
-  filter is active).
+  dataset freshness `fresh` (`fresh` ≤ 30 days, `recent` 31–90, `aging` 91–365,
+  `old` 1–2 years, `stale` > 2 years; records have no age and drop out when a
+  bucket is selected), `agency`, `cat` (category — formats for dataset rows,
+  classifier/sector for record rows), date range `dfrom` / `dto` (ISO date
+  comparison), and SGD value range `vmin` / `vmax` (numeric rows only; blanks
+  are excluded when a value filter is active).
 - **Sort** (`sort`): `date-desc` (default, newest first), `date-asc`,
-  `value-desc`, `value-asc`, `title-asc`, `agency-asc`.
+  `value-desc`, `value-asc`, `title-asc`, `agency-asc`. Title and agency sorts
+  compare precomputed lower-cased keys.
 - **Paging**: 100 rows per page, `Prev` / `Next` buttons with a "Showing X–Y of
   Z · page N of M" line; no row cutoff.
-- **Display**: title cell (dataset rows link to data.gov.sg and show coverage
-  dates and a `deprecated` badge; record rows show reference · party · note
-  underneath), collection badge, agency, category, date (dataset rows also show
-  an age badge: ≤ 90 days ok, ≤ 2 years warn, older bad), value (S$ B / M /
-  whole, `/mo` for SLA, `−` for blanks).
+- **Display**: title cell (dataset rows link to data.gov.sg, show coverage
+  dates, a clamped description line whose tooltip carries the full text, and a
+  `deprecated` badge; record rows show reference · party · note underneath),
+  collection badge, agency, category (dataset rows render the format as a
+  badge), date (dataset rows also show an age badge whose tooltip states the
+  update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn, older bad),
+  value (S$ B / M / whole, `/mo` for SLA, `−` for blanks).
+- **Freshness indicators**: the header freshness strip shows a badge per age
+  bucket with its dataset count (`#freshness`), the freshness filter options
+  repeat those counts, and every dataset row's age badge explains itself on
+  hover/focus.
 - **Stat tiles**: matching count, per-collection counts, agencies seen, total
-  records in the archive (`aria-live="polite"`).
-- **Not in the explorer yet**: dataset `description` search and display
-  (archived in `catalogue.json`, stage 5), snapshot diff / change history,
-  manual theme toggle (theme follows the device setting from stage 5).
+  records in the archive (`role="status"`, `aria-live="polite"`,
+  `aria-atomic="true"`).
+- **Keyboard**: every control is labelled and reachable, focus is visible, and
+  `/` focuses the search box when focus is not already inside a control.
+- **Not in the explorer yet**: snapshot diff / change history (backlog).
+
+### 6.1 Design system, theme and accessibility
+
+- `templates/kytosyn/` holds verbatim copies of the Kytosyn design system
+  v1.3.0 (`tokens.css`, `kytosyn-components.css`, `tokens.json`, the five WOFF2
+  faces — 275,032 bytes — and their licence/source notes) plus a sha256
+  `MANIFEST.json`. `python3 sync_design.py` refreshes them; `--check` verifies
+  the copies (and the originals when the design system is on the host);
+  `--verify-src` proves the shared originals were never written to.
+- The single `<style>` block is tokens (fonts embedded as data URIs) +
+  components + the product layer `templates/explorer.css`. The product layer
+  holds page furniture only and **zero colour literals**; every `var(--kyt-*)`
+  it uses is defined in the tokens and every `kyt-*` class it names is defined
+  in the components or itself (`tests/test_polish.py`).
+- **Theme**: `tokens.css` sets dark as the unconditional default and overrides
+  through `@media (prefers-color-scheme: light) { :root:not([data-theme]) }`.
+  The page never sets `data-theme` and has no toggle, so it follows the device
+  setting and falls back to dark.
+- **Contrast** (`tests/test_polish.py`, WCAG 2.2): text pairs ≥ 4.5:1; status
+  and accent badge text on its translucent soft fill ≥ 4.5:1 composited over
+  the page background, card surface and row-hover surface; control borders
+  (`--kyt-border-control`) and focus rings ≥ 3:1. `--kyt-border-strong` is an
+  emphasis border, not a control boundary, and is not used on inputs or the
+  secondary button.
+- **Markup**: every input/select has a `<label for>`; the table has a `<caption>`
+  and `scope="col"` headers; buttons carry text; a `<noscript>` fallback
+  explains the page needs JavaScript; `theme-color` `#0c0f12`, an inline
+  `data:` URI SVG favicon and Open Graph tags live in the head.
+- **Search speed**: filter + sort + the 100-row render run synchronously in one
+  task; measured in headless Chromium over all 26,241 rows, the slowest case
+  (agency sort) is ~53 ms and a typical search is 7–13 ms.
+- **Escaping**: option lists are built with `textContent`; the format tag picks
+  its badge modifier from a fixed `FMT_BADGE` lookup and renders the text with
+  `esc()`; titles, agencies, categories, dates, coverage, descriptions, party,
+  reference and note are escaped; `build.py` escapes the page title, subtitle,
+  source list and snapshot date too.
 
 ---
 
@@ -277,8 +339,12 @@ inline and the UI is vanilla JavaScript in the page.
 - **Redeploy after a refresh**: run `python3 refresh.py`, commit the new
   `data/<date>/` and `index.html`, push; the Vercel Git integration deploys the
   new snapshot (see §9).
-- **Verify before pushing**: `python3 -m unittest discover -s tests -t .` and
-  `python3 verify_deploy.py --local`.
+- **Verify before pushing**: `python3 -m unittest discover -s tests -t .`,
+  `python3 verify_deploy.py --local` and `python3 sync_design.py --check`.
+- **Design-system refresh**: `python3 sync_design.py` copies the shared tokens,
+  components and WOFF2 subset into `templates/kytosyn/` and rewrites
+  `MANIFEST.json`; `python3 sync_design.py --check` proves the copies have not
+  drifted and `--verify-src` proves the shared originals were not touched.
 
 ---
 
@@ -313,8 +379,9 @@ paid add-ons):
   against a live site. Checks: HTTP 200, served page byte-identical to the repo
   `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
-  sha256 and record count, plus the 125-assertion headless-Chromium UI check
-  over HTTP.
+  sha256 and record count, plus the 180-assertion headless-Chromium UI check
+  over HTTP (controls and labels, ARIA live region, theme emulation, embedded
+  fonts, description search, freshness filter, escaping and search latency).
 - **Status (1 Jan 2027):** configuration and local verification pass
   (`verify_deploy.py --local` → 15/15); the Vercel project import is the one
   outstanding step (see the README Deploy section and `docs/ROADMAP.md` G5).
@@ -330,6 +397,11 @@ Commands: `python3 verify_deploy.py --local`; the live check is
 
 - The catalogue archive is **metadata**, not dataset contents: only the four
   public-money datasets are archived row by row.
+- The page is 7.5 MB uncompressed (≈1.7 MB gzipped): the whole catalogue
+  including every dataset description and the embedded font subset lives in one
+  file so it works offline; there is no data endpoint or lazy loading.
+- Descriptions are whitespace-normalised in the embedded view; the verbatim
+  text is in `catalogue.json`.
 - No snapshot diff or change history yet (backlog); two snapshots can be
   compared with `diff` on `data/<date>/catalogue.json` by hand.
 - Procurement categories are a keyword heuristic, not the publisher's taxonomy.

@@ -1,0 +1,418 @@
+/* Kytosyn design tokens v1.3.0
+   Dark is the default theme. Apply data-theme="light" on <html> or a container for the light theme.
+   Generated from tokens.json. Keep both files in sync.
+   @font-face loads five WOFF2 faces from ./brand/fonts, 275,032 bytes in total against
+   2,153,356 bytes of upstream TTF: Fira Sans 400/500/600/700 and Fira Code variable
+   (wght 300-700), subset to Latin + Latin Ext-A + Latin Ext-B + Cyrillic + Greek so every
+   Kytosyn Router locale renders in Fira Sans. Rebuild: brand/fonts/build_subset.py. */
+@font-face { font-family: "Fira Sans"; src: url("./brand/fonts/FiraSans-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url("./brand/fonts/FiraSans-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url("./brand/fonts/FiraSans-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fira Sans"; src: url("./brand/fonts/FiraSans-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Fira Code"; src: url("./brand/fonts/FiraCode[wght].woff2") format("woff2"); font-weight: 300 700; font-style: normal; font-display: swap; }
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --kyt-bg: #0c0f12;
+  --kyt-bg-subtle: #10151a;
+  --kyt-surface: #14191f;
+  --kyt-surface-raised: #1a2129;
+  --kyt-surface-overlay: #202830;
+  --kyt-surface-sunken: #090b0d;
+  --kyt-border: #24303a;
+  --kyt-border-strong: #33414d;
+  --kyt-border-control: #6b7a86;
+  --kyt-text: #e8ecef;
+  --kyt-text-secondary: #b6bfc7;
+  --kyt-text-muted: #9aa3ad;
+  --kyt-text-disabled: #5f6b75;
+  --kyt-text-inverse: #0c0f12;
+  --kyt-accent: #D4AF37;
+  --kyt-accent-hover: #E3C35A;
+  --kyt-accent-active: #C29B2A;
+  --kyt-accent-text: #D4AF37;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(212, 175, 55, 0.14);
+  --kyt-accent-border: rgba(212, 175, 55, 0.45);
+  --kyt-focus: #D4AF37;
+  --kyt-selection: rgba(212, 175, 55, 0.28);
+  --kyt-success: #4cc38a;
+  --kyt-success-soft: rgba(76, 195, 138, 0.14);
+  --kyt-warning: #f0883e;
+  --kyt-warning-soft: rgba(240, 136, 62, 0.14);
+  --kyt-error: #f07178;
+  --kyt-error-soft: rgba(240, 113, 120, 0.14);
+  --kyt-info: #6cb6ff;
+  --kyt-info-soft: rgba(108, 182, 255, 0.14);
+  --kyt-bubble-user: #23201a;
+  --kyt-bubble-user-border: rgba(212, 175, 55, 0.35);
+  --kyt-bubble-assistant: #14191f;
+  --kyt-code-bg: #090b0d;
+  --kyt-code-text: #d6dce1;
+  --kyt-code-comment: #7f8b95;
+  --kyt-code-keyword: #E3C35A;
+  --kyt-code-string: #9fd3a8;
+  --kyt-code-number: #f0a35e;
+  --kyt-scrim: rgba(0, 0, 0, 0.64);
+  --kyt-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.40);
+  --kyt-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --kyt-shadow-3: 0 24px 64px rgba(0, 0, 0, 0.60);
+  --kyt-font-sans: 'Fira Sans', Arial, 'Helvetica Neue', sans-serif;
+  --kyt-font-mono: 'Fira Code', 'SFMono-Regular', Menlo, Consolas, monospace;
+  --kyt-font-numeric: 'Fira Sans', Arial, 'Helvetica Neue', sans-serif;
+  --kyt-font-weight-regular: 400;
+  --kyt-font-weight-medium: 500;
+  --kyt-font-weight-semibold: 600;
+  --kyt-font-weight-bold: 700;
+  --kyt-font-tracking-logo: 0.06em;
+  --kyt-font-tracking-heading: -0.015em;
+  --kyt-font-tracking-eyebrow: 0.08em;
+  --kyt-font-tracking-normal: 0;
+  --kyt-type-display-size: 48px;
+  --kyt-type-display-line: 56px;
+  --kyt-type-display-weight: 600;
+  --kyt-type-display-tracking: -0.02em;
+  --kyt-type-h1-size: 36px;
+  --kyt-type-h1-line: 44px;
+  --kyt-type-h1-weight: 600;
+  --kyt-type-h1-tracking: -0.015em;
+  --kyt-type-h2-size: 28px;
+  --kyt-type-h2-line: 36px;
+  --kyt-type-h2-weight: 600;
+  --kyt-type-h2-tracking: -0.015em;
+  --kyt-type-h3-size: 22px;
+  --kyt-type-h3-line: 30px;
+  --kyt-type-h3-weight: 600;
+  --kyt-type-h3-tracking: -0.01em;
+  --kyt-type-h4-size: 18px;
+  --kyt-type-h4-line: 26px;
+  --kyt-type-h4-weight: 600;
+  --kyt-type-h4-tracking: 0;
+  --kyt-type-body-lg-size: 18px;
+  --kyt-type-body-lg-line: 28px;
+  --kyt-type-body-lg-weight: 400;
+  --kyt-type-body-lg-tracking: 0;
+  --kyt-type-body-size: 16px;
+  --kyt-type-body-line: 24px;
+  --kyt-type-body-weight: 400;
+  --kyt-type-body-tracking: 0;
+  --kyt-type-body-sm-size: 14px;
+  --kyt-type-body-sm-line: 20px;
+  --kyt-type-body-sm-weight: 400;
+  --kyt-type-body-sm-tracking: 0;
+  --kyt-type-caption-size: 12px;
+  --kyt-type-caption-line: 16px;
+  --kyt-type-caption-weight: 500;
+  --kyt-type-caption-tracking: 0;
+  --kyt-type-eyebrow-size: 12px;
+  --kyt-type-eyebrow-line: 16px;
+  --kyt-type-eyebrow-weight: 600;
+  --kyt-type-eyebrow-tracking: 0.08em;
+  --kyt-type-code-size: 13.5px;
+  --kyt-type-code-line: 22px;
+  --kyt-type-code-weight: 400;
+  --kyt-type-code-tracking: 0;
+  --kyt-type-numeric-size: 14px;
+  --kyt-type-numeric-line: 20px;
+  --kyt-type-numeric-weight: 400;
+  --kyt-type-numeric-tracking: 0;
+  --kyt-type-numeric-family: var(--kyt-font-numeric);
+  --kyt-type-numeric-variant: tabular-nums;
+  --kyt-space-0: 0px;
+  --kyt-space-1: 4px;
+  --kyt-space-2: 8px;
+  --kyt-space-3: 12px;
+  --kyt-space-4: 16px;
+  --kyt-space-5: 20px;
+  --kyt-space-6: 24px;
+  --kyt-space-8: 32px;
+  --kyt-space-10: 40px;
+  --kyt-space-12: 48px;
+  --kyt-space-16: 64px;
+  --kyt-space-20: 80px;
+  --kyt-space-24: 96px;
+  --kyt-radius-xs: 4px;
+  --kyt-radius-sm: 6px;
+  --kyt-radius-md: 8px;
+  --kyt-radius-lg: 12px;
+  --kyt-radius-xl: 16px;
+  --kyt-radius-2xl: 20px;
+  --kyt-radius-pill: 999px;
+  --kyt-size-control-sm: 32px;
+  --kyt-size-control-md: 40px;
+  --kyt-size-control-lg: 48px;
+  --kyt-size-touch-min: 44px;
+  --kyt-size-icon-sm: 16px;
+  --kyt-size-icon-md: 20px;
+  --kyt-size-icon-lg: 24px;
+  --kyt-size-container-sm: 720px;
+  --kyt-size-container-md: 960px;
+  --kyt-size-container-lg: 1200px;
+  --kyt-size-sidebar: 256px;
+  --kyt-size-header: 64px;
+  --kyt-z-base: 0;
+  --kyt-z-sticky: 100;
+  --kyt-z-dropdown: 200;
+  --kyt-z-overlay: 300;
+  --kyt-z-modal: 400;
+  --kyt-z-toast: 500;
+  --kyt-z-tooltip: 600;
+  --kyt-duration-instant: 80ms;
+  --kyt-duration-fast: 120ms;
+  --kyt-duration-base: 180ms;
+  --kyt-duration-slow: 240ms;
+  --kyt-duration-slower: 320ms;
+  --kyt-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --kyt-ease-enter: cubic-bezier(0, 0, 0, 1);
+  --kyt-ease-exit: cubic-bezier(0.3, 0, 1, 1);
+  --kyt-breakpoint-sm: 480px;
+  --kyt-breakpoint-md: 768px;
+  --kyt-breakpoint-lg: 1024px;
+  --kyt-breakpoint-xl: 1280px;
+  --kyt-breakpoint-2xl: 1536px;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --kyt-bg: #f4f6f7;
+  --kyt-bg-subtle: #eceff1;
+  --kyt-surface: #ffffff;
+  --kyt-surface-raised: #ffffff;
+  --kyt-surface-overlay: #ffffff;
+  --kyt-surface-sunken: #e8ecef;
+  --kyt-border: #d5dce0;
+  --kyt-border-strong: #b9c3c9;
+  --kyt-border-control: #6f7c84;
+  --kyt-text: #0c0f12;
+  --kyt-text-secondary: #3b464e;
+  --kyt-text-muted: #4d5962;
+  --kyt-text-disabled: #8a959c;
+  --kyt-text-inverse: #e8ecef;
+  --kyt-accent: #D4AF37;
+  --kyt-accent-hover: #C29B2A;
+  --kyt-accent-active: #A8861F;
+  --kyt-accent-text: #80600F;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(212, 175, 55, 0.18);
+  --kyt-accent-border: rgba(128, 96, 15, 0.45);
+  --kyt-focus: #80600F;
+  --kyt-selection: rgba(212, 175, 55, 0.32);
+  --kyt-success: #1a6e45;
+  --kyt-success-soft: rgba(26, 110, 69, 0.12);
+  --kyt-warning: #9a4d0c;
+  --kyt-warning-soft: rgba(154, 77, 12, 0.12);
+  --kyt-error: #b3261e;
+  --kyt-error-soft: rgba(179, 38, 30, 0.10);
+  --kyt-info: #1f5fa8;
+  --kyt-info-soft: rgba(31, 95, 168, 0.10);
+  --kyt-bubble-user: #f6efd9;
+  --kyt-bubble-user-border: rgba(128, 96, 15, 0.35);
+  --kyt-bubble-assistant: #ffffff;
+  --kyt-code-bg: #f0f2f4;
+  --kyt-code-text: #1c2329;
+  --kyt-code-comment: #5b6770;
+  --kyt-code-keyword: #80600F;
+  --kyt-code-string: #1a6e45;
+  --kyt-code-number: #9a4d0c;
+  --kyt-scrim: rgba(12, 15, 18, 0.48);
+  --kyt-shadow-1: 0 1px 2px rgba(12, 15, 18, 0.06);
+  --kyt-shadow-2: 0 8px 24px rgba(12, 15, 18, 0.10);
+  --kyt-shadow-3: 0 24px 64px rgba(12, 15, 18, 0.16);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+  --kyt-bg: #f4f6f7;
+    --kyt-bg-subtle: #eceff1;
+    --kyt-surface: #ffffff;
+    --kyt-surface-raised: #ffffff;
+    --kyt-surface-overlay: #ffffff;
+    --kyt-surface-sunken: #e8ecef;
+    --kyt-border: #d5dce0;
+    --kyt-border-strong: #b9c3c9;
+    --kyt-border-control: #6f7c84;
+    --kyt-text: #0c0f12;
+    --kyt-text-secondary: #3b464e;
+    --kyt-text-muted: #4d5962;
+    --kyt-text-disabled: #8a959c;
+    --kyt-text-inverse: #e8ecef;
+    --kyt-accent: #D4AF37;
+    --kyt-accent-hover: #C29B2A;
+    --kyt-accent-active: #A8861F;
+    --kyt-accent-text: #80600F;
+    --kyt-on-accent: #0c0f12;
+    --kyt-accent-soft: rgba(212, 175, 55, 0.18);
+    --kyt-accent-border: rgba(128, 96, 15, 0.45);
+    --kyt-focus: #80600F;
+    --kyt-selection: rgba(212, 175, 55, 0.32);
+    --kyt-success: #1a6e45;
+    --kyt-success-soft: rgba(26, 110, 69, 0.12);
+    --kyt-warning: #9a4d0c;
+    --kyt-warning-soft: rgba(154, 77, 12, 0.12);
+    --kyt-error: #b3261e;
+    --kyt-error-soft: rgba(179, 38, 30, 0.10);
+    --kyt-info: #1f5fa8;
+    --kyt-info-soft: rgba(31, 95, 168, 0.10);
+    --kyt-bubble-user: #f6efd9;
+    --kyt-bubble-user-border: rgba(128, 96, 15, 0.35);
+    --kyt-bubble-assistant: #ffffff;
+    --kyt-code-bg: #f0f2f4;
+    --kyt-code-text: #1c2329;
+    --kyt-code-comment: #5b6770;
+    --kyt-code-keyword: #80600F;
+    --kyt-code-string: #1a6e45;
+    --kyt-code-number: #9a4d0c;
+    --kyt-scrim: rgba(12, 15, 18, 0.48);
+    --kyt-shadow-1: 0 1px 2px rgba(12, 15, 18, 0.06);
+    --kyt-shadow-2: 0 8px 24px rgba(12, 15, 18, 0.10);
+    --kyt-shadow-3: 0 24px 64px rgba(12, 15, 18, 0.16);
+  }
+}
+
+/* ---- v1.3 product accents (31 December 2026) ----
+   Kytosyn Technologies and kytosyn.com keep the gold accent above.
+   Set data-product="router" | "chat" | "ai" (or class kyt-product--router | kyt-product--chat | kyt-product--ai)
+   on <html>, <body> or any product section/card to switch the accent tokens below.
+   The gold K monogram never changes: --kyt-monogram stays gold in every product. */
+:root,
+[data-theme="dark"] {
+  --kyt-monogram: #D4AF37;
+}
+
+[data-theme="light"] {
+  --kyt-monogram: #80600F;
+}
+
+/* Kytosyn Router: Signal Teal */
+[data-product="router"], .kyt-product--router {
+  --kyt-accent: #2EC4B6;
+  --kyt-accent-hover: #47D4C7;
+  --kyt-accent-active: #28AB9F;
+  --kyt-accent-text: #2EC4B6;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(46, 196, 182, 0.14);
+  --kyt-accent-border: rgba(46, 196, 182, 0.45);
+  --kyt-focus: #2EC4B6;
+  --kyt-selection: rgba(46, 196, 182, 0.28);
+  --kyt-bubble-user: #172a2e;
+  --kyt-bubble-user-border: rgba(46, 196, 182, 0.35);
+}
+
+/* Kytosyn Chat: Iris Violet */
+[data-product="chat"], .kyt-product--chat {
+  --kyt-accent: #8B7CF6;
+  --kyt-accent-hover: #ADA2F9;
+  --kyt-accent-active: #7E6EF5;
+  --kyt-accent-text: #A499F8;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(139, 124, 246, 0.14);
+  --kyt-accent-border: rgba(139, 124, 246, 0.45);
+  --kyt-focus: #8B7CF6;
+  --kyt-selection: rgba(139, 124, 246, 0.28);
+  --kyt-bubble-user: #202334;
+  --kyt-bubble-user-border: rgba(139, 124, 246, 0.35);
+}
+
+/* Kytosyn AI: Ember Coral */
+[data-product="ai"], .kyt-product--ai {
+  --kyt-accent: #F2795B;
+  --kyt-accent-hover: #F59881;
+  --kyt-accent-active: #F0623F;
+  --kyt-accent-text: #F3846A;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(242, 121, 91, 0.14);
+  --kyt-accent-border: rgba(242, 121, 91, 0.45);
+  --kyt-focus: #F2795B;
+  --kyt-selection: rgba(242, 121, 91, 0.28);
+  --kyt-bubble-user: #2a2325;
+  --kyt-bubble-user-border: rgba(242, 121, 91, 0.35);
+}
+
+[data-theme="light"][data-product="router"], [data-theme="light"][class*="kyt-product--router"], [data-theme="light"] [data-product="router"], [data-theme="light"] .kyt-product--router {
+  --kyt-accent: #2EC4B6;
+  --kyt-accent-hover: #28AB9F;
+  --kyt-accent-active: #229288;
+  --kyt-accent-text: #0D776D;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(46, 196, 182, 0.18);
+  --kyt-accent-border: rgba(13, 119, 109, 0.45);
+  --kyt-focus: #0D776D;
+  --kyt-selection: rgba(46, 196, 182, 0.32);
+  --kyt-bubble-user: #def6f3;
+  --kyt-bubble-user-border: rgba(13, 119, 109, 0.35);
+}
+
+[data-theme="light"][data-product="chat"], [data-theme="light"][class*="kyt-product--chat"], [data-theme="light"] [data-product="chat"], [data-theme="light"] .kyt-product--chat {
+  --kyt-accent: #8B7CF6;
+  --kyt-accent-hover: #7E6EF5;
+  --kyt-accent-active: #7A69F5;
+  --kyt-accent-text: #5B47D6;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(139, 124, 246, 0.18);
+  --kyt-accent-border: rgba(91, 71, 214, 0.45);
+  --kyt-focus: #5B47D6;
+  --kyt-selection: rgba(139, 124, 246, 0.32);
+  --kyt-bubble-user: #eceafe;
+  --kyt-bubble-user-border: rgba(91, 71, 214, 0.35);
+}
+
+[data-theme="light"][data-product="ai"], [data-theme="light"][class*="kyt-product--ai"], [data-theme="light"] [data-product="ai"], [data-theme="light"] .kyt-product--ai {
+  --kyt-accent: #F2795B;
+  --kyt-accent-hover: #F0623F;
+  --kyt-accent-active: #EF5630;
+  --kyt-accent-text: #B8452A;
+  --kyt-on-accent: #0c0f12;
+  --kyt-accent-soft: rgba(242, 121, 91, 0.18);
+  --kyt-accent-border: rgba(184, 69, 42, 0.45);
+  --kyt-focus: #B8452A;
+  --kyt-selection: rgba(242, 121, 91, 0.32);
+  --kyt-bubble-user: #fdeae5;
+  --kyt-bubble-user-border: rgba(184, 69, 42, 0.35);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --kyt-monogram: #80600F;
+  }
+  :root:not([data-theme])[data-product="router"], :root:not([data-theme])[class*="kyt-product--router"], :root:not([data-theme]) [data-product="router"], :root:not([data-theme]) .kyt-product--router {
+    --kyt-accent: #2EC4B6;
+    --kyt-accent-hover: #28AB9F;
+    --kyt-accent-active: #229288;
+    --kyt-accent-text: #0D776D;
+    --kyt-on-accent: #0c0f12;
+    --kyt-accent-soft: rgba(46, 196, 182, 0.18);
+    --kyt-accent-border: rgba(13, 119, 109, 0.45);
+    --kyt-focus: #0D776D;
+    --kyt-selection: rgba(46, 196, 182, 0.32);
+    --kyt-bubble-user: #def6f3;
+    --kyt-bubble-user-border: rgba(13, 119, 109, 0.35);
+  }
+  :root:not([data-theme])[data-product="chat"], :root:not([data-theme])[class*="kyt-product--chat"], :root:not([data-theme]) [data-product="chat"], :root:not([data-theme]) .kyt-product--chat {
+    --kyt-accent: #8B7CF6;
+    --kyt-accent-hover: #7E6EF5;
+    --kyt-accent-active: #7A69F5;
+    --kyt-accent-text: #5B47D6;
+    --kyt-on-accent: #0c0f12;
+    --kyt-accent-soft: rgba(139, 124, 246, 0.18);
+    --kyt-accent-border: rgba(91, 71, 214, 0.45);
+    --kyt-focus: #5B47D6;
+    --kyt-selection: rgba(139, 124, 246, 0.32);
+    --kyt-bubble-user: #eceafe;
+    --kyt-bubble-user-border: rgba(91, 71, 214, 0.35);
+  }
+  :root:not([data-theme])[data-product="ai"], :root:not([data-theme])[class*="kyt-product--ai"], :root:not([data-theme]) [data-product="ai"], :root:not([data-theme]) .kyt-product--ai {
+    --kyt-accent: #F2795B;
+    --kyt-accent-hover: #F0623F;
+    --kyt-accent-active: #EF5630;
+    --kyt-accent-text: #B8452A;
+    --kyt-on-accent: #0c0f12;
+    --kyt-accent-soft: rgba(242, 121, 91, 0.18);
+    --kyt-accent-border: rgba(184, 69, 42, 0.45);
+    --kyt-focus: #B8452A;
+    --kyt-selection: rgba(242, 121, 91, 0.32);
+    --kyt-bubble-user: #fdeae5;
+    --kyt-bubble-user-border: rgba(184, 69, 42, 0.35);
+  }
+}

@@ -146,14 +146,14 @@ class ArchitectureDocTests(unittest.TestCase):
         for sort in sorts:
             self.assertIn("`%s`" % sort, self.flat, sort)
 
-        for control in ("q", "kind", "agency", "cat", "sort", "dfrom", "dto", "vmin", "vmax"):
+        for control in ("q", "kind", "agency", "cat", "fresh", "sort", "dfrom", "dto", "vmin", "vmax"):
             self.assertIn("`%s`" % control, self.flat, control)
 
-        # The search haystack in the template covers these six fields.
+        # The search haystack in the template covers these seven fields.
         hay = re.search(r"r\.hay = \[(.*?)\]\.join", self.template, re.S).group(1)
         hay_fields = re.findall(r"r\.([a-zA-Z]+)", hay)
-        self.assertEqual(hay_fields, ["title", "agency", "cat", "party", "ref", "note"])
-        self.assertIn("`title`, `agency`, `category`, `party`, `ref`, `note`", self.flat)
+        self.assertEqual(hay_fields, ["title", "agency", "cat", "party", "ref", "note", "desc"])
+        self.assertIn("`title`, `agency`, `category`, `party`, `ref`, `note`, `desc`", self.flat)
 
     def test_documents_commands_that_exist(self):
         for command in ("python3 refresh.py", "python3 build.py", "python3 build.py --check",
@@ -202,7 +202,7 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
     def test_documented_dataset_row_order_matches_build(self):
         dataset_keys = list(self.snap["datasets"][0].keys())
         self.assertEqual(dataset_keys, ["id", "name", "agency", "category", "updated", "age",
-                                        "covStart", "covEnd", "deprecated"])
+                                        "covStart", "covEnd", "deprecated", "description"])
         documented = self.read_documented_order(r"Explorer `D` row, in fixed order: ([^.]+)\.")
         self.assertEqual(documented, dataset_keys)
 

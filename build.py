@@ -12,19 +12,42 @@ Usage:
 """
 from __future__ import annotations
 
+import base64
 import csv
 import datetime as dt
+import html as html_lib
 import json
 import os
 import re
 import sys
+import urllib.parse
 
 import sources
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
 TEMPLATE_PATH = os.path.join(ROOT, "templates", "explorer.html")
+PRODUCT_CSS_PATH = os.path.join(ROOT, "templates", "explorer.css")
 OUTPUT_PATH = os.path.join(ROOT, "index.html")
+
+# Kytosyn design system copies (build inputs, written by sync_design.py).
+DESIGN_DIR = os.path.join(ROOT, "templates", "kytosyn")
+TOKENS_CSS_PATH = os.path.join(DESIGN_DIR, "tokens.css")
+COMPONENTS_CSS_PATH = os.path.join(DESIGN_DIR, "kytosyn-components.css")
+FONT_DIR = os.path.join(DESIGN_DIR, "fonts")
+FONT_URL_RE = re.compile(r'url\("(\./brand/fonts/([^"]+))"\)')
+
+# Inline SVG favicon: a gold list/table mark on the #0c0f12 base (not a
+# government emblem and not the Kytosyn monogram — see docs/ARCHITECTURE.md).
+FAVICON_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+    "<rect width='32' height='32' rx='7' fill='#0c0f12'/>"
+    "<g fill='#D4AF37'>"
+    "<rect x='7' y='7' width='18' height='3' rx='1.5'/>"
+    "<rect x='7' y='14' width='18' height='3' rx='1.5'/>"
+    "<rect x='7' y='21' width='11' height='3' rx='1.5'/>"
+    "</g></svg>"
+)
 
 KINDS = ["dataset", "contract", "tender", "budget"]
 UNITS = ["SGD", "SGD/month"]
@@ -184,6 +207,9 @@ def normalise_datasets(rows: list, snapshot_date: dt.date) -> list:
             "covStart": r.get("coverageStart") or "",
             "covEnd": r.get("coverageEnd") or "",
             "deprecated": bool(r.get("isDeprecated")),
+            # Whitespace-normalised copy for the embedded search/display view;
+            # the verbatim text stays in catalogue.json.
+            "description": re.sub(r"\s+", " ", r.get("description") or "").strip(),
         })
     out.sort(key=lambda d: (d["name"].casefold(), d["id"]))
     return out
@@ -308,10 +334,10 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
     kind_idx = {k: i for i, k in enumerate(KINDS)}
     unit_idx = {u: i for i, u in enumerate(UNITS)}
 
-    # dataset row: [id, name, agency, format, updated, age, covStart, covEnd, deprecated]
+    # dataset row: [id, name, agency, format, updated, age, covStart, covEnd, deprecated, description]
     dataset_rows = [
         [d["id"], d["name"], agency_idx[d["agency"]], category_idx[d["category"]],
-         d["updated"], d["age"], d["covStart"], d["covEnd"], d["deprecated"]]
+         d["updated"], d["age"], d["covStart"], d["covEnd"], d["deprecated"], d["description"]]
         for d in datasets
     ]
     # record row: [kind, title, agency, category, date, value, unit, party, ref, note]
@@ -373,6 +399,53 @@ def _fmt_count(n: int) -> str:
     return f"{n:,}"
 
 
+def _read_css(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _inline_fonts(css: str) -> str:
+    """Replace the tokens.css @font-face url("./brand/fonts/X.woff2") with WOFF2 data URIs.
+
+    The explorer is one self-contained offline file, so the shared WOFF2 subset
+    travels inside the page instead of as sibling files.
+    """
+    def repl(match: re.Match) -> str:
+        name = match.group(2)
+        path = os.path.join(FONT_DIR, name)
+        if not os.path.isfile(path):
+            raise SystemExit(
+                "font referenced by tokens.css is missing from templates/kytosyn/fonts/: "
+                "%s; run sync_design.py" % name)
+        with open(path, "rb") as fh:
+            data = base64.b64encode(fh.read()).decode("ascii")
+        return 'url("data:font/woff2;base64,%s")' % data
+    return FONT_URL_RE.sub(repl, css)
+
+
+def build_style() -> str:
+    """The page's single <style> block: design tokens (fonts embedded), shared
+    components, then the product-layer stylesheet."""
+    tokens = _inline_fonts(_read_css(TOKENS_CSS_PATH))
+    components = _read_css(COMPONENTS_CSS_PATH)
+    product = _read_css(PRODUCT_CSS_PATH)
+    return "\n".join([
+        "/* ---- Kytosyn design tokens (templates/kytosyn/tokens.css); @font-face srcs embedded as WOFF2 data URIs ---- */",
+        tokens.strip(),
+        "",
+        "/* ---- Kytosyn shared components (templates/kytosyn/kytosyn-components.css) ---- */",
+        components.strip(),
+        "",
+        "/* ---- Product layer (templates/explorer.css): page furniture only, no colour literals ---- */",
+        product.strip(),
+        "",
+    ])
+
+
+def favicon_data_uri() -> str:
+    return "data:image/svg+xml," + urllib.parse.quote(FAVICON_SVG, safe="")
+
+
 # ---------------------------------------------------------------------------
 # Rendering
 
@@ -387,6 +460,7 @@ def render_html(snapshot_dir: str) -> str:
     with open(TEMPLATE_PATH, encoding="utf-8") as fh:
         template = fh.read()
 
+    esc = html_lib.escape
     meta = payload["META"]
     kinds = meta["byKind"]
     title = (
@@ -394,15 +468,19 @@ def render_html(snapshot_dir: str) -> str:
         f"{_fmt_count(kinds['contract'])} contract awards, {_fmt_count(kinds['tender'])} tenders, "
         f"{_fmt_count(kinds['budget'])} budget lines · snapshot {meta['snapshot']}"
     )
+    og_title = (
+        f"SG Government Data Archive — {_fmt_count(meta['datasets'])} datasets · "
+        f"snapshot {meta['snapshot']}"
+    )
     subtitle = (
         f"{_fmt_count(meta['datasets'])} datasets · {_fmt_count(kinds['contract'])} contract awards · "
         f"{_fmt_count(kinds['tender'])} tenders · {_fmt_count(kinds['budget'])} budget lines · "
-        f"snapshot {meta['snapshot']} · source "
+        f"snapshot {esc(meta['snapshot'])} · source "
         f'<a href="https://data.gov.sg">data.gov.sg</a> under the '
         f'<a href="https://data.gov.sg/open-data-licence">Singapore Open Data Licence</a>'
     )
     source_list = "".join(
-        f'<li><a href="{s["pageUrl"]}">{s["title"]}</a> — {s["publisher"]}'
+        f'<li><a href="{esc(s["pageUrl"])}">{esc(s["title"])}</a> — {esc(s["publisher"])}'
         f' ({_fmt_count(s["records"])} records in this snapshot)</li>'
         for s in meta["sources"]
     )
@@ -413,10 +491,13 @@ def render_html(snapshot_dir: str) -> str:
     )
 
     html = (template
-            .replace("__TITLE__", title)
+            .replace("__TITLE__", esc(title))
+            .replace("__OG_TITLE__", esc(og_title))
             .replace("__SUBTITLE__", subtitle)
             .replace("__SOURCE_LIST__", source_list)
-            .replace("__SNAPSHOT__", meta["snapshot"])
+            .replace("__SNAPSHOT__", esc(meta["snapshot"]))
+            .replace("__FAVICON__", favicon_data_uri())
+            .replace("__STYLE__", build_style())
             .replace("__PAYLOAD__", block))
     return html
 

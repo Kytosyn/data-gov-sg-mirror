@@ -1,0 +1,110 @@
+/* SG Government Data Archive — product layer (page furniture only).
+   Inlined after templates/kytosyn/tokens.css and kytosyn-components.css by
+   build.py. Every colour, type, radius and spacing value comes from the Kytosyn
+   design tokens; this file contains no colour literals. */
+
+html { background: var(--kyt-bg); }
+body { margin: 0; }
+
+.sgd-shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+/* ---------- Header: title, freshness summary, controls, stat tiles ---------- */
+.sgd-header {
+  position: sticky; top: 0; z-index: var(--kyt-z-sticky);
+  background: color-mix(in srgb, var(--kyt-bg) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--kyt-border);
+  padding: var(--kyt-space-3) var(--kyt-space-5);
+}
+.sgd-header__inner, .sgd-main__inner, .sgd-footer__inner { width: 100%; max-width: 1400px; margin-inline: auto; }
+.sgd-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--kyt-space-4); flex-wrap: wrap; }
+.sgd-title { margin: 2px 0 0; }
+.sgd-sub { margin: var(--kyt-space-1) 0 0; color: var(--kyt-text-muted); font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line); }
+.sgd-sub a, .sgd-footer a { color: var(--kyt-accent-text); text-decoration: none; text-underline-offset: 3px; }
+.sgd-sub a:hover, .sgd-footer a:hover { text-decoration: underline; }
+
+.sgd-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kyt-space-2); }
+.sgd-fresh__label { color: var(--kyt-text-muted); }
+
+.sgd-controls {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--kyt-space-2) var(--kyt-space-3);
+  margin-top: var(--kyt-space-3);
+}
+.sgd-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sgd-field--search { grid-column: span 2; }
+.sgd-field--wide { grid-column: span 2; }
+.sgd-field .kyt-label { font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line); font-weight: 600; color: var(--kyt-text-secondary); }
+.sgd-controls .kyt-input, .sgd-controls .kyt-select { font-size: var(--kyt-type-body-sm-size); padding: 6px 10px; }
+
+.stats { display: flex; flex-wrap: wrap; gap: var(--kyt-space-2); margin-top: var(--kyt-space-3); }
+.stat {
+  background: var(--kyt-surface); border: 1px solid var(--kyt-border); border-radius: var(--kyt-radius-md);
+  padding: 6px 10px; font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line);
+  color: var(--kyt-text-muted);
+}
+.stat b {
+  color: var(--kyt-text); font-weight: var(--kyt-font-weight-semibold);
+  font-family: var(--kyt-font-numeric); font-variant-numeric: tabular-nums;
+}
+.stat--primary { border-color: var(--kyt-accent-border); background: var(--kyt-accent-soft); }
+.stat--primary b { color: var(--kyt-accent-text); }
+
+/* ---------- Results ---------- */
+.sgd-main { flex: 1; padding: var(--kyt-space-4) var(--kyt-space-5) var(--kyt-space-5); }
+.sgd-table-wrap { overflow-x: auto; }
+.sgd-table { min-width: 880px; }
+.sgd-table td.name { min-width: 280px; max-width: 560px; }
+.sgd-table td.agency { min-width: 120px; }
+.sgd-table td.date, .sgd-table td.val { white-space: nowrap; }
+.sgd-date { font-family: var(--kyt-font-numeric); font-variant-numeric: tabular-nums; }
+
+.name a { color: var(--kyt-text); text-decoration: none; }
+.name a:hover { color: var(--kyt-accent-text); text-decoration: underline; }
+.sub2 { color: var(--kyt-text-muted); font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line); margin-top: 2px; overflow-wrap: anywhere; }
+.sgd-desc {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; color: var(--kyt-text-muted);
+}
+.t-CSV, .t-GEOJSON, .t-XLSX, .t-API, .t-PDF { font-family: var(--kyt-font-numeric); }
+.age, .date, .val { font-size: var(--kyt-type-caption-size); }
+.age, .date { font-family: var(--kyt-font-numeric); font-variant-numeric: tabular-nums; }
+.val { font-family: var(--kyt-font-numeric); font-variant-numeric: tabular-nums; }
+.a-ok { color: var(--kyt-success); }
+.a-warn { color: var(--kyt-warning); }
+.a-bad { color: var(--kyt-error); }
+.a-none { color: var(--kyt-text-muted); }
+
+.sgd-table tbody .tag { text-transform: none; letter-spacing: var(--kyt-font-tracking-normal); }
+.empty { padding: var(--kyt-space-8) var(--kyt-space-4); text-align: center; color: var(--kyt-text-muted); }
+
+.pager {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: var(--kyt-space-3); margin: var(--kyt-space-4) 0 var(--kyt-space-2);
+}
+#pinfo { color: var(--kyt-text-muted); font-family: var(--kyt-font-numeric); font-variant-numeric: tabular-nums; }
+
+.sgd-noscript { margin: var(--kyt-space-4) 0; }
+
+/* ---------- Footer ---------- */
+.sgd-footer {
+  border-top: 1px solid var(--kyt-border);
+  padding: var(--kyt-space-5);
+  color: var(--kyt-text-muted);
+  font-size: var(--kyt-type-caption-size); line-height: 1.7;
+}
+.sgd-footer ul { margin: 6px 0; padding-left: 18px; }
+.sgd-footer code { margin-inline: 2px; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1080px) {
+  .sgd-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sgd-field--search { grid-column: span 3; }
+}
+@media (max-width: 700px) {
+  .sgd-header { padding: var(--kyt-space-3); }
+  .sgd-main { padding: var(--kyt-space-3); }
+  .sgd-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sgd-field--search { grid-column: span 2; }
+  .sgd-table { min-width: 720px; }
+}
