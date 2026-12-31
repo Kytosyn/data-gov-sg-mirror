@@ -17,7 +17,7 @@ Licence.
 |---|---|
 | Files | `index.html` (5.3 MB, data + UI in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `tests/` (suite + recorded API fixtures + headless-browser driver), `README.md`, `docs/` |
 | History | 3 commits (`4797de7` mirror, `9ff5fea` roadmap, MVP `e08790b` on `bot/t_2cb33529` → PR #2) |
-| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency, deploy config/serving) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (stage 2, 110 tests after stage 3) |
+| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency, deploy config/serving) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (112 tests after stage 3) |
 | Deploy | stage 3: `vercel.json` + `.vercelignore` + `verify_deploy.py` committed; upload set verified over local HTTP (15 checks); **no live URL yet** — Vercel project import is Eddy's dashboard step (no Vercel CLI login or token on the host) |
 | Docs | README, `docs/ROADMAP.md`, `docs/AUDIT.md`; no LICENSE/NOTICE, no data dictionary yet |
 | Live API | reachable: `api-production.data.gov.sg/v2/public/api/datasets?page=1` → 200, **563 pages / 5,628 datasets** on 1 Jan 2027 (snapshot 2027-01-01 now matches this) |
@@ -89,9 +89,10 @@ verified end to end, **but the production URL is not live yet**.
   http(s) URL) runs 125 UI assertions against the served page — search, filters,
   sorting, paging, empty state, escaping. `--url` runs the same checks against a
   live deployment. Result on 1 Jan 2027: **15/15 checks pass locally**.
-- `tests/test_deploy.py` — 9 tests: config shape, header rules, upload set,
-  local serve passes, stale page flagged, corrupt archive flagged, CLI exit
-  code/report, browser check over HTTP. Suite: **110 tests OK** in ~23 s.
+- `tests/test_deploy.py` — 11 tests: config shape, header rules, upload set,
+  local serve passes, stale page flagged, corrupt archive flagged, CLI
+  `--local` exit code/report, CLI `--url` pass and exit 1 on a stale site,
+  browser check over HTTP. Suite: **112 tests OK** in ~23 s.
 
 Blocked part: the Vercel project itself. No Vercel credential exists on KS-5-B
 (`npx vercel whoami` → "Logged out", no `VERCEL_TOKEN` in any profile `.env`),

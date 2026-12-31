@@ -206,6 +206,31 @@ class StaticServeVerificationTests(unittest.TestCase):
         self.assertTrue(all(c["ok"] for c in report))
         self.assertGreaterEqual(len(report), 14)
 
+    def test_cli_url_mode_verifies_a_served_site(self):
+        script = os.path.join(helpers.ROOT, "verify_deploy.py")
+        with verify_deploy.serve_directory(self.staged) as base_url:
+            proc = subprocess.run(
+                [sys.executable, script, "--url", base_url, "--no-browser", "--json"],
+                cwd=helpers.ROOT, capture_output=True, text=True, timeout=300,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
+        report = json.loads(proc.stdout)
+        self.assertTrue(all(c["ok"] for c in report))
+        self.assertGreaterEqual(len(report), 14)
+
+    def test_cli_url_mode_exits_1_on_a_stale_site(self):
+        script = os.path.join(helpers.ROOT, "verify_deploy.py")
+        with open(os.path.join(self.staged, "index.html"), "ab") as fh:
+            fh.write(b"\n<!-- old deployment -->\n")
+        with verify_deploy.serve_directory(self.staged) as base_url:
+            proc = subprocess.run(
+                [sys.executable, script, "--url", base_url, "--no-browser"],
+                cwd=helpers.ROOT, capture_output=True, text=True, timeout=300,
+            )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("FAIL  served page is the repo build (sha256)", proc.stdout)
+        self.assertIn("FAIL", proc.stdout)
+
     def test_browser_check_over_http(self):
         with verify_deploy.serve_directory(self.staged) as base_url:
             check = verify_deploy.run_browser_check(base_url, helpers.ROOT)
