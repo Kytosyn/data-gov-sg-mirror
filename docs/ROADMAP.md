@@ -17,8 +17,8 @@ Licence.
 |---|---|
 | Files | `index.html` (5.3 MB, data + UI in one file), `build.py`, `refresh.py`, `sources.py`, `templates/explorer.html`, `data/2027-01-01/` (catalogue + 4 source CSVs + manifest), `tests/` (suite + recorded API fixtures + headless-browser driver), `README.md`, `docs/` |
 | History | 3 commits (`4797de7` mirror, `9ff5fea` roadmap, MVP `e08790b` on `bot/t_2cb33529` → PR #2) |
-| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (stage 2) |
-| Deploy | none — stage 3; no Vercel CLI on the host |
+| Tests | `tests/` — offline stdlib `unittest` suite (ingestion, snapshots, build, README consistency, deploy config/serving) + headless Chromium UI check; `python3 -m unittest discover -s tests -t .` (stage 2, 110 tests after stage 3) |
+| Deploy | stage 3: `vercel.json` + `.vercelignore` + `verify_deploy.py` committed; upload set verified over local HTTP (15 checks); **no live URL yet** — Vercel project import is Eddy's dashboard step (no Vercel CLI login or token on the host) |
 | Docs | README, `docs/ROADMAP.md`, `docs/AUDIT.md`; no LICENSE/NOTICE, no data dictionary yet |
 | Live API | reachable: `api-production.data.gov.sg/v2/public/api/datasets?page=1` → 200, **563 pages / 5,628 datasets** on 1 Jan 2027 (snapshot 2027-01-01 now matches this) |
 
@@ -65,6 +65,45 @@ Failures the suite caught and fixed in this stage:
 - `templates/explorer.html` interpolated the dataset `lastUpdatedAt` date cell
   unescaped; now escaped (verified in Chromium with a hostile-strings fixture).
 
+## Stage 3 (Deploy) outcome — 1 Jan 2027
+
+Done (card `t_2e2a4eed`): the deploy is configured and its upload set is
+verified end to end, **but the production URL is not live yet**.
+
+- `vercel.json` — static output, no build step: `framework: null`, empty
+  `buildCommand`/`installCommand`, `outputDirectory: "."`; one header rule
+  (`Cache-Control: public, max-age=0, must-revalidate`, `X-Content-Type-Options:
+  nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`). Schema:
+  https://openapi.vercel.sh/vercel.json.
+- `.vercelignore` — the upload is `index.html`, `data/` (the dated archive),
+  `README.md`, `vercel.json`, `.vercelignore`; `tests/`, `docs/`, `templates/`,
+  `*.py`, `__pycache__`, `.git`, `.vercel` stay in Git only.
+- `verify_deploy.py` — `--local` stages that upload set and serves it over plain
+  HTTP on 127.0.0.1, then checks: `GET /` 200 HTML, page byte-identical to the
+  repo `index.html` (sha256), snapshot date `2027-01-01` and 5,628 datasets /
+  17,825 contracts / 1,228 tenders / 1,560 budget lines in the page, title
+  carrying snapshot + counts, `GET /index.html` identical to `/`, the archive
+  `manifest.json` identical to the repo, and each of `catalogue.json` and the
+  four source CSVs matching `manifest.json` sha256 and record count. The
+  headless-Chromium check (`tests/ui_browser_check.mjs full`, now accepting an
+  http(s) URL) runs 125 UI assertions against the served page — search, filters,
+  sorting, paging, empty state, escaping. `--url` runs the same checks against a
+  live deployment. Result on 1 Jan 2027: **15/15 checks pass locally**.
+- `tests/test_deploy.py` — 9 tests: config shape, header rules, upload set,
+  local serve passes, stale page flagged, corrupt archive flagged, CLI exit
+  code/report, browser check over HTTP. Suite: **110 tests OK** in ~23 s.
+
+Blocked part: the Vercel project itself. No Vercel credential exists on KS-5-B
+(`npx vercel whoami` → "Logged out", no `VERCEL_TOKEN` in any profile `.env`),
+the `vercel_mcp` connector is not connected, and no project is linked to
+`Kytosyn/data-gov-sg-mirror` in team `kytosyns-projects`; candidate hostnames
+(`data-gov-sg-mirror`, `sg-gov-data-mirror`, `sg-gov-data`, `data-gov-sg`
+`.vercel.app`) answer 404 `DEPLOYMENT_NOT_FOUND`. The single missing step is the
+dashboard import (Eddy): import the repo into `kytosyns-projects`, preset
+**Other**, root `.`, empty build/install commands. Then
+`python3 verify_deploy.py --url https://<project>.vercel.app` is the post-deploy
+check, and the URL goes into the README.
+
 ## Current gaps
 
 Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
@@ -75,7 +114,7 @@ Priority: P0 blocks production-ready, P1 required for quality, P2 backlog.
 | G2 | **Snapshot is stale and unversioned.** Live listing reports 563 pages / 5,628 datasets on 1 Jan 2027 vs 467 pages / 4,665 at snapshot 2026-11-06 (+982 added, −19 removed), and the live listing also returns `coverageStart`/`coverageEnd` and `isDeprecated` (158 true) which the old snapshot lacked. **Fixed in MVP (partly):** `data/2027-01-01/` snapshot committed and built; `refresh.py` writes dated `data/<date>/` snapshots. Scheduled cadence + snapshot diff remain backlog. | live API probe; `data/2027-01-01/manifest.json` | P0 |
 | G3 | **No tests.** No test suite, no data-integrity check, no assertion that README numbers match the data. **Fixed in Tests (stage 2):** `tests/` suite (ingestion against recorded fixtures, snapshot integrity, build determinism, README-vs-data figures, hostile-string escaping, headless-Chromium UI check), `python3 -m unittest discover -s tests -t .`. | `tests/`; `README.md` Tests | P0 |
 | G4 | **README overclaims.** The old README claimed "Change history — ✅ snapshot-dated" (no such feature) and "29% missing both" coverage dates (actually 1,610 = 34.5%). **Fixed in MVP:** README rewritten from the 2027-01-01 snapshot, the change-history claim removed (listed as not yet), all figures recomputed (`docs/AUDIT.md` §A–B); change history / snapshot diff stays backlog. | `README.md`; `docs/AUDIT.md` §A | P1 |
-| G5 | **No deploy.** Nothing is published; the repo has no Vercel project in team `kytosyns-projects`. | `vercel` not installed; no `vercel.json` | P0 |
+| G5 | **No deploy.** Nothing is published; the repo has no Vercel project in team `kytosyns-projects`. **Prepared in Deploy (stage 3):** `vercel.json` (static, no build step), `.vercelignore` (upload = explorer + archive + README + config), `verify_deploy.py --local` proves the upload set serves the explorer and archive over HTTP (15 checks, incl. 125 Chromium assertions). Still open: the Vercel import (dashboard, Eddy) — no CLI login or `VERCEL_TOKEN` on KS-5-B; probing `data-gov-sg-mirror.vercel.app`, `sg-gov-data-mirror.vercel.app`, `sg-gov-data.vercel.app` and `data-gov-sg.vercel.app` on 1 Jan 2027 returns 404 `DEPLOYMENT_NOT_FOUND`. | `vercel.json`, `.vercelignore`, `verify_deploy.py`, `tests/test_deploy.py` | P0 |
 | G6 | **Theme and accessibility.** Hard-coded dark palette only: no `prefers-color-scheme` (Eddy 30 Dec decision: follow device setting, dark default), no Kytosyn design-system tokens (v1.2), no `<label>`s on the 5 controls, no `aria-live` on the result count, no `theme-color`, no favicon/description/OG tags. | `index.html` counts: `prefers-color-scheme` 0, `aria-` 0, `<label` 0, `kyt-` 0 | P1 |
 | G7 | **Unescaped data interpolation.** Agency option list is built with `innerHTML` from raw dataset strings; `format` is interpolated into a class name unvalidated (`esc()` is only used for name/agency in rows). All values originate from the external API, so this is a hardening item, not a live exploit. **Partly fixed:** agency/category options use `textContent`, row strings are escaped and the dataset date cell (`lastUpdatedAt`) is escaped too (Tests fixture), `kind` is validated by `esc()`. Full design/ARIA/contrast pass is stage 5. | `index.html` script section; `tests/test_ui.py` | P1 |
 | G8 | **Explorer usability limits.** The old view truncated at 3,000 of 4,665 rows with only a text hint and no paging; search covered name + agency only; `covStart`/`covEnd` were embedded but never displayed. **Partly fixed in MVP:** 100-row paging over the whole 26,241-row archive, coverage dates rendered under the dataset title, descriptions searched for contract/tender rows, deprecated flag shown. Dataset description search and a full design pass are stage 5. | `index.html` `render()`; payload measurement | P1 |

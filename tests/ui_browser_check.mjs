@@ -4,8 +4,11 @@
 // Zero npm dependencies: drives Chrome over the DevTools Protocol using Node's
 // built-in WebSocket (Node >= 22). Works fully offline against a file:// page.
 //
-//   node tests/ui_browser_check.mjs full <index.html> --expect <expect.json>
+//   node tests/ui_browser_check.mjs full <index.html|url> --expect <expect.json>
 //   node tests/ui_browser_check.mjs fixture <hostile.html> --expect <expect.json>
+//
+// The page argument is a local path, a file:// URL or an http(s):// URL, so the
+// same checks run against a file, a local static server and a live deployment.
 //
 // Prints one JSON object: { ok, checks: [{name, ok, detail}], observations }
 // Exit codes: 0 all checks passed, 1 a check failed, 2 browser/node unavailable.
@@ -16,6 +19,12 @@ import os from "node:os";
 import path from "node:path";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Page argument: a local path, a file:// URL or a http(s):// URL.
+function pageUrl(target) {
+  if (/^https?:\/\//i.test(target) || target.startsWith("file://")) return target;
+  return "file://" + path.resolve(target);
+}
 
 function findChrome() {
   const candidates = [];
@@ -240,7 +249,7 @@ async function collectAllValues(page) {
 }
 
 async function runFull(page, expect, checks, obs) {
-  await page.goto("file://" + path.resolve(process.argv[3]));
+  await page.goto(pageUrl(process.argv[3]));
 
   // -- initial render -------------------------------------------------------
   const initial = await page.evaluate(READ_STATE);
@@ -405,7 +414,7 @@ async function runFull(page, expect, checks, obs) {
 }
 
 async function runFixture(page, expect, checks, obs) {
-  await page.goto("file://" + path.resolve(process.argv[3]));
+  await page.goto(pageUrl(process.argv[3]));
   const state = await page.evaluate(READ_STATE);
   obs.initial = state;
   checks.equal("fixture total rows", parseCount(state.stats[0]), expect.total);
@@ -479,7 +488,7 @@ async function runFixture(page, expect, checks, obs) {
 async function main() {
   const mode = process.argv[2];
   if (!["full", "fixture"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture> <html-path> --expect <json>");
+    console.error("usage: ui_browser_check.mjs <full|fixture> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;

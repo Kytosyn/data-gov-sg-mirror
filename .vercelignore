@@ -1,0 +1,13 @@
+# .vercelignore — what the Vercel deployment does NOT upload.
+# Deployed: index.html (the explorer), data/ (dated archive snapshots),
+# README.md, vercel.json and this file. Everything else stays in Git only.
+.git
+.gitignore
+.vercel
+docs/
+tests/
+templates/
+__pycache__/
+*.py
+*.pyc
+*.tmp

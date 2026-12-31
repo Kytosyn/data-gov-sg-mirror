@@ -15,6 +15,9 @@ Licence**.
 index.html      ← double-click, works fully offline, no server needed
 ```
 
+Live site: not published yet — see [Deploy](#deploy) for the Vercel project and
+the one outstanding import step.
+
 One file, 26,241 records. Search everything at once, filter by collection, agency,
 category, date range and SGD value, sort, and page through all of it.
 
@@ -158,6 +161,57 @@ the same `catalogue.json`, source CSVs, `manifest.json` and `index.html`
 
 ---
 
+## Deploy
+
+The site is a static tree for Vercel (team **kytosyns-projects**, free plan, no
+paid add-ons). `vercel.json` pins the project to static output with no build
+step — `framework: null`, empty `buildCommand` and `installCommand`,
+`outputDirectory: "."` — and `.vercelignore` limits the upload to `index.html`,
+the dated `data/` archive, `README.md` and the Vercel config (tests, docs,
+templates and Python sources stay in Git only). Every response carries
+`Cache-Control: public, max-age=0, must-revalidate`, so a new snapshot is
+visible as soon as a deployment lands.
+
+One-time import (Vercel dashboard, by Eddy): import `Kytosyn/data-gov-sg-mirror`
+into team `kytosyns-projects`, framework preset **Other**, root directory `.`,
+build and install commands empty (the committed `vercel.json` already says so).
+After that the Vercel GitHub integration deploys on every push to `master`; a
+checkout can also deploy from the CLI once linked:
+
+```bash
+npx vercel link --scope kytosyns-projects --project data-gov-sg-mirror
+npx vercel deploy --prod
+```
+
+Redeploy after a data refresh: `python3 refresh.py` writes `data/<date>/` and
+rebuilds `index.html`; commit both and push — the new snapshot replaces the live
+page.
+
+Verify a deployment. `--local` stages the upload set (the files
+`.vercelignore` leaves) and serves it on 127.0.0.1, so the same checks run
+without any Vercel access:
+
+```bash
+python3 verify_deploy.py --local                              # staged upload set over HTTP
+python3 verify_deploy.py --url https://<project>.vercel.app   # live deployment
+python3 verify_deploy.py --local --no-browser                 # skip the Chromium check
+```
+
+Both modes assert HTTP 200, a served page byte-identical to the repo
+`index.html`, the snapshot date and dataset/record counts in the page matching
+the repo, and every archive file under `/data/<snapshot>/` matching
+`manifest.json` (sha256 and record count); the headless-Chromium check then
+searches, filters, sorts and pages the served page (125 assertions).
+
+**Status (1 Jan 2027):** configuration, upload set and verification are in the
+repository and pass locally (`verify_deploy.py --local`: 15 checks passed). The
+production URL is **not live yet** — no Vercel project is linked to this repo in
+team `kytosyns-projects` and there is no Vercel credential on the host, so the
+dashboard import above is the one outstanding step. The URL is recorded here
+once it answers 200.
+
+---
+
 ## Tests
 
 ```bash
@@ -184,6 +238,12 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   WebSocket, no npm packages) and exercises search, every filter, sorting,
   paging, the empty state, and a hostile-strings fixture that must render
   escaped. Skipped with a clear message if Node or Chromium is not installed.
+- `tests/test_deploy.py` — `vercel.json` is a static no-build config,
+  `.vercelignore` leaves exactly the explorer + archive upload set, and
+  `verify_deploy.py` passes against that set served over HTTP locally (and
+  fails on a stale page or a corrupt archive file); the browser check runs
+  against the HTTP origin too. Skipped browser part when Node or Chromium is
+  missing.
 
 ---
 
@@ -201,6 +261,11 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   (verbatim downloads)
 - `tests/` — offline test suite, `tests/fixtures/api/` recorded API fixtures and
   `tests/ui_browser_check.mjs` headless-browser driver
+- `vercel.json`, `.vercelignore` — static Vercel config (no build step) and the
+  list of files kept out of the deployment
+- `verify_deploy.py` — deploy verification: the explorer page, its embedded
+  counts and the archive, against a live URL (`--url`) or a locally served copy
+  of the upload set (`--local`)
 - `docs/AUDIT.md` — audit of the mirror and of the available sources
 - `docs/ROADMAP.md` — gaps and stage acceptance checks
 
