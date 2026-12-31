@@ -6,6 +6,7 @@
 //
 //   node tests/ui_browser_check.mjs full <index.html|url> --expect <expect.json>
 //   node tests/ui_browser_check.mjs fixture <hostile.html> --expect <expect.json>
+//   node tests/ui_browser_check.mjs hash <index.html|url> --expect <expect.json>
 //
 // The page argument is a local path, a file:// URL or an http(s):// URL, so the
 // same checks run against a file, a local static server and a live deployment.
@@ -127,6 +128,40 @@ class Page {
       await sleep(100);
     }
     throw new Error("page did not finish rendering within " + timeoutMs + " ms");
+  }
+
+  // Navigate without waiting for the explorer to render (e.g. about:blank).
+  async navigate(url, timeoutMs = 15000) {
+    await this.send("Page.navigate", { url }, this.sessionId);
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      try {
+        const ready = await this.evaluate("document.readyState === 'complete'");
+        if (ready) return;
+      } catch (err) { /* execution context may still be swapping during navigation */ }
+      await sleep(80);
+    }
+    throw new Error("navigation to " + url + " did not settle within " + timeoutMs + " ms");
+  }
+
+  // Reload the current URL as a fresh document. A token written into window
+  // before the reload proves the document really was replaced (a stale
+  // evaluation from the old context can otherwise look "ready").
+  async reload(timeoutMs = 30000) {
+    const token = "t" + Date.now() + Math.floor(Math.random() * 1e6);
+    await this.evaluate(`window.__reloadToken = ${JSON.stringify(token)}; true`);
+    await this.send("Page.reload", {}, this.sessionId);
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      try {
+        const ready = await this.evaluate(
+          "document.readyState === 'complete' && window.__reloadToken !== " + JSON.stringify(token) +
+          " && !!document.getElementById('rows') && document.querySelectorAll('#rows tr').length > 0");
+        if (ready === true) return;
+      } catch (err) { /* execution context may still be swapping during reload */ }
+      await sleep(100);
+    }
+    throw new Error("page did not finish reloading within " + timeoutMs + " ms");
   }
 
   close() {
@@ -676,10 +711,291 @@ async function runFixture(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "hash": shareable deep links — the URL hash mirrors filters, sort, page
+// ---------------------------------------------------------------------------
+
+const READ_HASH_STATE = `(() => {
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value : null; };
+  const first = document.querySelector("#rows tr");
+  return {
+    hash: location.hash,
+    q: val("q"), kind: val("kind"), agency: val("agency"), cat: val("cat"), fresh: val("fresh"),
+    dfrom: val("dfrom"), dto: val("dto"), vmin: val("vmin"), vmax: val("vmax"), sort: val("sort"),
+    matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+    statsText: document.getElementById("stats").textContent,
+    rowCount: document.querySelectorAll("#rows tr").length,
+    firstRowText: first ? first.textContent.trim() : "",
+    pinfo: document.getElementById("pinfo").textContent,
+    prevDisabled: document.getElementById("prev").disabled,
+    nextDisabled: document.getElementById("next").disabled,
+    historyLength: history.length,
+  };
+})()`;
+
+// Poll a page expression until it is truthy (hashchange/popstate handlers run
+// asynchronously after history.back()/forward()).
+async function waitFor(page, expr, timeoutMs = 8000, label = "") {
+  const start = Date.now();
+  let last = null;
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const v = await page.evaluate(expr);
+      last = v;
+      if (v) return v;
+    } catch (err) { last = String(err); }
+    await sleep(80);
+  }
+  throw new Error("waitFor timed out" + (label ? " (" + label + ")" : "") + ": " + JSON.stringify(last));
+}
+
+async function runHash(page, expect, checks, obs) {
+  const base = pageUrl(process.argv[3]);
+  const hashUrl = (h) => base + "#" + h;
+
+  // -- (e) bare URL, no hash: the default view, and the URL stays clean -------
+  await page.goto(base);
+  const bare = await page.evaluate(READ_HASH_STATE);
+  obs.bare = { hash: bare.hash, matching: bare.matching, pinfo: bare.pinfo };
+  checks.equal("(e) bare URL has no hash on the default view", bare.hash, "");
+  checks.equal("(e) bare URL shows the default record count", bare.matching, expect.initialMatching);
+  checks.add("(e) bare URL is page 1 of the whole archive",
+    bare.pinfo === `Showing 1–100 of ${fmt(expect.initialMatching)} · page 1 of ${fmt(expect.pagesAll)}`, bare.pinfo);
+  checks.equal("(e) bare URL default sort is date-desc", bare.sort, "date-desc");
+
+  // -- (a) set q + kind + sort through the controls ----------------------------
+  const historyBefore = bare.historyLength;
+  await setFilters(page, { q: "lta", kind: "contract", sort: "value-desc" });
+  const typed = await page.evaluate(READ_HASH_STATE);
+  obs.typed = { hash: typed.hash, matching: typed.matching, pinfo: typed.pinfo };
+  checks.equal("(a) hash carries q, kind and sort in key order", typed.hash,
+    "#q=lta&kind=contract&sort=value-desc");
+  checks.add("(a) hash omits the default sort=date-desc",
+    !/(^#|&)sort=date-desc(&|$)/.test(typed.hash), typed.hash);
+  checks.add("(a) hash omits page=0", !/(^#|&)page=(0|)(&|$)/.test(typed.hash), typed.hash);
+  checks.equal("(a) matching count equals the Python expected_filter value", typed.matching, expect.ltaContract);
+  checks.add("(a) first row is the top LTA contract by value",
+    typed.firstRowText.includes(expect.firstTitle), typed.firstRowText.slice(0, 140));
+  checks.add("(a) pager is page 1 of the filtered set",
+    typed.pinfo === `Showing 1–100 of ${fmt(expect.ltaContract)} · page 1 of ${fmt(expect.ltaContractPages)}`,
+    typed.pinfo);
+
+  // typing keeps rewriting the same history entry (replaceState, no history spam)
+  await page.evaluate(`(() => {
+    const q = document.getElementById("q");
+    q.value = "lta ";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    q.value = " lta";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  const afterTyping = await page.evaluate(READ_HASH_STATE);
+  checks.equal("(a) filter input rewrites the hash in place (history length unchanged)",
+    afterTyping.historyLength, historyBefore);
+  checks.equal("(a) whitespace around q is trimmed out of the hash", afterTyping.hash,
+    "#q=lta&kind=contract&sort=value-desc");
+
+  // -- (b) reload the same URL: same count, same first row, controls restored --
+  await page.reload();
+  const reloaded = await page.evaluate(READ_HASH_STATE);
+  obs.reloaded = { hash: reloaded.hash, matching: reloaded.matching, pinfo: reloaded.pinfo };
+  checks.equal("(b) reload keeps the hash", reloaded.hash, "#q=lta&kind=contract&sort=value-desc");
+  checks.equal("(b) reload restores the same result count", reloaded.matching, typed.matching);
+  checks.equal("(b) reload restores the same first row", reloaded.firstRowText, typed.firstRowText);
+  checks.equal("(b) reload restores the form controls",
+    [reloaded.q, reloaded.kind, reloaded.sort, reloaded.agency, reloaded.cat, reloaded.fresh,
+     reloaded.dfrom, reloaded.dto, reloaded.vmin, reloaded.vmax],
+    ["lta", "contract", "value-desc", "", "", "", "", "", "", ""]);
+  checks.equal("(b) reload restores the rendered rows", reloaded.rowCount, typed.rowCount);
+  checks.equal("(b) reload restores the pager", reloaded.pinfo, typed.pinfo);
+
+  // -- (c) open the literal URL in a fresh document ---------------------------
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("q=lta&kind=contract&sort=value-desc"));
+  const literal = await page.evaluate(READ_HASH_STATE);
+  obs.literal = { hash: literal.hash, matching: literal.matching, pinfo: literal.pinfo };
+  checks.equal("(c) literal URL: count equals Python expected_filter()", literal.matching, expect.ltaContract);
+  checks.equal("(c) literal URL: controls reflect the hash",
+    [literal.q, literal.kind, literal.sort], ["lta", "contract", "value-desc"]);
+  checks.equal("(c) literal URL: same first row as the typed view", literal.firstRowText, typed.firstRowText);
+  checks.add("(c) literal URL: pager is page 1 of the filtered set",
+    literal.pinfo === `Showing 1–100 of ${fmt(expect.ltaContract)} · page 1 of ${fmt(expect.ltaContractPages)}`,
+    literal.pinfo);
+
+  // -- (d) Next adds page=1 with pushState; reload returns page 2 --------------
+  await page.evaluate(`document.getElementById("next").click()`);
+  const page2 = await page.evaluate(READ_HASH_STATE);
+  obs.page2 = { hash: page2.hash, pinfo: page2.pinfo };
+  checks.equal("(d) Next adds page=1 to the hash", page2.hash,
+    "#q=lta&kind=contract&sort=value-desc&page=1");
+  checks.add("(d) page 2 shows rows 101–200 of the same set",
+    page2.pinfo === `Showing 101–200 of ${fmt(expect.ltaContract)} · page 2 of ${fmt(expect.ltaContractPages)}`,
+    page2.pinfo);
+  checks.equal("(d) page 2 renders 100 rows", page2.rowCount, 100);
+  checks.add("(d) page 2 first row is row 101 of the sorted set", page2.firstRowText.includes(expect.page2FirstTitle),
+    page2.firstRowText.slice(0, 140));
+  checks.add("(d) page 2 first row differs from page 1", page2.firstRowText !== literal.firstRowText);
+  checks.equal("(d) Next adds exactly one history entry (pushState)",
+    page2.historyLength, literal.historyLength + 1);
+
+  await page.reload();
+  const page2Reloaded = await page.evaluate(READ_HASH_STATE);
+  obs.page2Reloaded = { hash: page2Reloaded.hash, pinfo: page2Reloaded.pinfo };
+  checks.equal("(d) reload keeps page=1 in the hash", page2Reloaded.hash,
+    "#q=lta&kind=contract&sort=value-desc&page=1");
+  checks.equal("(d) reload returns page 2 with the same pager text", page2Reloaded.pinfo, page2.pinfo);
+  checks.equal("(d) reload returns page 2 with the same row count", page2Reloaded.rowCount, 100);
+  checks.equal("(d) reload returns page 2 with the same rows", page2Reloaded.firstRowText, page2.firstRowText);
+  checks.add("(d) reload is on page 2 (prev and next enabled)",
+    page2Reloaded.prevDisabled === false && page2Reloaded.nextDisabled === false,
+    "prev=" + page2Reloaded.prevDisabled + " next=" + page2Reloaded.nextDisabled);
+  checks.equal("(d) reload does not add a history entry",
+    page2Reloaded.historyLength, page2.historyLength);
+
+  // -- Back/Forward walk the pushed page entries ------------------------------
+  await page.evaluate(`history.back(); true`);
+  await waitFor(page, `location.hash === "#q=lta&kind=contract&sort=value-desc" &&
+    document.getElementById("pinfo").textContent.indexOf("page 1 of") !== -1`, 8000, "Back to page 1");
+  const back1 = await page.evaluate(READ_HASH_STATE);
+  checks.equal("(d) Back returns to the page-1 hash", back1.hash, "#q=lta&kind=contract&sort=value-desc");
+  checks.equal("(d) Back restores page 1's first row", back1.firstRowText, literal.firstRowText);
+  checks.add("(d) Back shows page 1 of the filtered set",
+    back1.pinfo === `Showing 1–100 of ${fmt(expect.ltaContract)} · page 1 of ${fmt(expect.ltaContractPages)}`,
+    back1.pinfo);
+  await page.evaluate(`history.forward(); true`);
+  await waitFor(page, `location.hash.indexOf("page=1") !== -1 &&
+    document.getElementById("pinfo").textContent.indexOf("page 2 of") !== -1`, 8000, "Forward to page 2");
+  const fwd = await page.evaluate(READ_HASH_STATE);
+  checks.equal("(d) Forward returns to the page-2 hash", fwd.hash,
+    "#q=lta&kind=contract&sort=value-desc&page=1");
+  checks.equal("(d) Forward restores page 2's first row", fwd.firstRowText, page2.firstRowText);
+
+  // -- a filter change on page 2 resets to page 1 and replaces the entry -------
+  await page.evaluate(`(() => {
+    const q = document.getElementById("q");
+    q.value = "lta";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  const reset = await page.evaluate(READ_HASH_STATE);
+  checks.equal("(a) changing a filter on page 2 drops page=1 from the hash", reset.hash,
+    "#q=lta&kind=contract&sort=value-desc");
+  checks.add("(a) changing a filter on page 2 returns to page 1",
+    reset.pinfo === `Showing 1–100 of ${fmt(expect.ltaContract)} · page 1 of ${fmt(expect.ltaContractPages)}`,
+    reset.pinfo);
+  checks.equal("(a) filter change replaces the history entry (no new entry)", reset.historyLength, fwd.historyLength);
+
+  // -- URL encoding round trip: an agency name with spaces ---------------------
+  await setFilters(page, { q: "lta", kind: "contract", sort: "value-desc", agency: "Land Transport Authority" });
+  const encoded = await page.evaluate(READ_HASH_STATE);
+  checks.equal("hash URL-encodes values with spaces", encoded.hash,
+    "#q=lta&kind=contract&agency=Land%20Transport%20Authority&sort=value-desc");
+  checks.equal("agency-filtered hash count equals Python expected_filter()", encoded.matching, expect.ltaAgency);
+  await page.reload();
+  const encodedReloaded = await page.evaluate(READ_HASH_STATE);
+  checks.equal("reload restores the URL-encoded agency control", encodedReloaded.agency, "Land Transport Authority");
+  checks.equal("reload restores the URL-encoded agency count", encodedReloaded.matching, expect.ltaAgency);
+
+  // -- clearing every filter returns to the bare URL (no hash) ----------------
+  await setFilters(page, {});
+  const cleared = await page.evaluate(READ_HASH_STATE);
+  checks.equal("clearing every filter removes the hash", cleared.hash, "");
+  checks.equal("clearing every filter restores the default count", cleared.matching, expect.initialMatching);
+
+  // -- the remaining hash keys: value range, date range, freshness, category ---
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("kind=contract&vmin=100000000&vmax=200000000"));
+  const vrange = await page.evaluate(READ_HASH_STATE);
+  obs.vrange = { hash: vrange.hash, matching: vrange.matching };
+  checks.equal("hash vmin/vmax: count equals Python expected_filter()", vrange.matching, expect.vrange);
+  checks.equal("hash vmin/vmax: numeric controls restored", [vrange.vmin, vrange.vmax],
+    ["100000000", "200000000"]);
+
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("kind=contract&dfrom=2025-01-01&dto=2025-12-31"));
+  const drange = await page.evaluate(READ_HASH_STATE);
+  obs.drange = { hash: drange.hash, matching: drange.matching };
+  checks.equal("hash dfrom/dto: count equals Python expected_filter()", drange.matching, expect.drange);
+  checks.equal("hash dfrom/dto: date controls restored", [drange.dfrom, drange.dto],
+    ["2025-01-01", "2025-12-31"]);
+
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("kind=dataset&fresh=stale"));
+  const fresh = await page.evaluate(READ_HASH_STATE);
+  obs.fresh = { hash: fresh.hash, matching: fresh.matching };
+  checks.equal("hash fresh: count equals Python expected_filter()", fresh.matching, expect.stale);
+  checks.equal("hash fresh: freshness control restored", fresh.fresh, "stale");
+
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("kind=contract&cat=Construction%20%26%20works"));
+  const cat = await page.evaluate(READ_HASH_STATE);
+  obs.cat = { hash: cat.hash, matching: cat.matching };
+  checks.equal("hash cat: URL-encoded '&' and spaces decode to the category option", cat.cat, expect.cat);
+  checks.equal("hash cat: count equals Python expected_filter()", cat.matching, expect.catContracts);
+  await page.evaluate(`(() => {
+    const q = document.getElementById("q");
+    q.value = "lta";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  const catEdited = await page.evaluate(READ_HASH_STATE);
+  checks.equal("hash cat: '&' in a category re-encodes on the next edit", catEdited.hash,
+    "#q=lta&kind=contract&cat=Construction%20%26%20works");
+
+  // -- validation: unknown keys, unknown sort, garbage numbers ----------------
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("q=lta&kind=contract&sort=bogus&page=abc&vmin=xyz&vmax=-5&evil=1&dfrom=notadate"));
+  const junk = await page.evaluate(READ_HASH_STATE);
+  obs.junk = { hash: junk.hash, sort: junk.sort, matching: junk.matching, pinfo: junk.pinfo };
+  checks.equal("validation: unknown sort falls back to date-desc", junk.sort, "date-desc");
+  checks.equal("validation: non-numeric vmin is treated as unset", junk.vmin, "");
+  checks.equal("validation: negative vmax is treated as unset", junk.vmax, "");
+  checks.equal("validation: malformed dfrom is treated as unset", junk.dfrom, "");
+  checks.add("validation: non-numeric page is treated as unset (page 1)",
+    junk.pinfo.indexOf("page 1 of") !== -1, junk.pinfo);
+  checks.equal("validation: unknown keys are ignored, count still matches the valid filters",
+    junk.matching, expect.ltaContract);
+  checks.add("validation: no NaN or undefined in the stats or pager",
+    !/NaN|undefined/.test(junk.statsText + junk.pinfo), junk.statsText + " | " + junk.pinfo);
+
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("kind=nonsense&agency=Nope&cat=Nope&fresh=zzz"));
+  const badEnums = await page.evaluate(READ_HASH_STATE);
+  checks.equal("validation: unknown kind/agency/cat/fresh are ignored",
+    [badEnums.kind, badEnums.agency, badEnums.cat, badEnums.fresh], ["", "", "", ""]);
+  checks.equal("validation: unknown enum values leave the default count", badEnums.matching, expect.initialMatching);
+
+  // -- a page past the last page clamps to the last page -----------------------
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("page=99999"));
+  const clamped = await page.evaluate(READ_HASH_STATE);
+  obs.clamped = { hash: clamped.hash, pinfo: clamped.pinfo, rows: clamped.rowCount };
+  checks.add("validation: page=99999 clamps to the last page",
+    clamped.pinfo === `Showing ${fmt((expect.pagesAll - 1) * 100 + 1)}–${fmt(expect.initialMatching)} of ` +
+      `${fmt(expect.initialMatching)} · page ${fmt(expect.pagesAll)} of ${fmt(expect.pagesAll)}`,
+    clamped.pinfo);
+  checks.equal("validation: clamped last page renders the remaining rows", clamped.rowCount, expect.lastPageRows);
+  checks.add("validation: clamped last page disables Next and enables Prev",
+    clamped.nextDisabled === true && clamped.prevDisabled === false,
+    "prev=" + clamped.prevDisabled + " next=" + clamped.nextDisabled);
+
+  // -- fractional and negative pages are treated as unset ----------------------
+  for (const bad of ["page=2.5", "page=-3", "page=NaN"]) {
+    await page.navigate("about:blank");
+    await page.goto(hashUrl(bad));
+    const st = await page.evaluate(READ_HASH_STATE);
+    checks.add(`validation: ${bad} is treated as unset (page 1)`, st.pinfo.indexOf("page 1 of") !== -1, st.pinfo);
+    checks.add(`validation: ${bad} keeps the default count`, st.matching === expect.initialMatching, String(st.matching));
+  }
+
+  checks.add("no console errors or uncaught exceptions (hash mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -703,6 +1019,8 @@ async function main() {
     const observations = {};
     if (mode === "full") {
       await runFull(page, expect, checks, observations);
+    } else if (mode === "hash") {
+      await runHash(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }

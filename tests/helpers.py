@@ -463,3 +463,75 @@ def full_ui_expectations() -> dict:
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
     }
+
+
+# ---------------------------------------------------------------------------
+# Shareable deep links (URL hash): expectation object for the "hash" UI mode
+#
+# The view is encoded in location.hash as URL-encoded key=value pairs:
+#   q, kind, agency, cat, fresh, dfrom, dto, vmin, vmax, sort, page
+# Empty and default values are omitted (empty q/kind, sort=date-desc, page=0).
+# ---------------------------------------------------------------------------
+
+HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
+HASH_DEFAULT_SORT = "date-desc"
+
+
+def expected_value_desc(rows: list) -> list:
+    """Rows ordered by value high→low with blanks last, ties in payload order.
+
+    Mirrors the ``value-desc`` branch of ``compare()`` in ``templates/explorer.html``
+    (a stable sort where a missing value counts as -Infinity).
+    """
+    return sorted(rows, key=lambda r: (0, -r["value"]) if r["value"] is not None else (1, 0))
+
+
+def hash_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs hash``.
+
+    Counts come from ``expected_filter()`` over the committed snapshot, so the
+    browser assertions compare the URL-hash views against independent Python
+    arithmetic.
+    """
+    payload = snapshot()["payload"]
+    meta = payload["META"]
+    total = len(payload["D"]) + len(payload["R"])
+    pages_all = max(1, (total + 99) // 100)
+
+    lta = expected_filter(q="lta", kind="contract")
+    ordered = expected_value_desc(lta["rows"])
+    assert lta["total"] == 3514, lta["total"]
+    assert len(ordered) == 3514
+    assert ordered[0]["value"] >= ordered[1]["value"]
+    assert len(ordered) > 200
+
+    agency = expected_filter(q="lta", kind="contract", agency="Land Transport Authority")
+    assert agency["total"] == 697, agency["total"]
+
+    vrange = expected_filter(kind="contract", vmin="100000000", vmax="200000000")
+    drange = expected_filter(kind="contract", dfrom="2025-01-01", dto="2025-12-31")
+    stale = expected_filter(kind="dataset", fresh="stale")
+    cat = "Construction & works"
+    cat_contracts = expected_filter(kind="contract", cat=cat)
+    assert vrange["total"] == 142, vrange["total"]
+    assert drange["total"] == 3830, drange["total"]
+    assert stale["total"] == 1349, stale["total"]
+    assert cat_contracts["total"] == 2939, cat_contracts["total"]
+
+    return {
+        "meta": meta,
+        "initialMatching": total,
+        "pagesAll": pages_all,
+        "lastPageRows": total - (pages_all - 1) * 100,
+        "ltaContract": lta["total"],
+        "ltaContractPages": (lta["total"] + 99) // 100,
+        "ltaAgency": agency["total"],
+        "firstTitle": ordered[0]["title"],
+        "page2FirstTitle": ordered[100]["title"],
+        "vrange": vrange["total"],
+        "drange": drange["total"],
+        "stale": stale["total"],
+        "cat": cat,
+        "catContracts": cat_contracts["total"],
+    }
+
