@@ -1,45 +1,220 @@
 #!/usr/bin/env python3
-"""Re-pull the full data.gov.sg catalogue and regenerate the explorer.
+"""Refresh every public source into a dated snapshot and rebuild index.html.
 
-Usage: python3 refresh.py
+    python3 refresh.py                 fetch today's snapshot (SGT) and rebuild
+    python3 refresh.py --date DATE     fetch into data/DATE (YYYY-MM-DD)
+    python3 refresh.py --build-only    no network: rebuild from the latest snapshot
+    python3 refresh.py --date DATE --build-only
+
+What it fetches (public data.gov.sg API, no key, Singapore Open Data Licence):
+  * the full dataset catalogue, all listing pages -> data/<date>/catalogue.json
+  * the contracts, tenders and budget datasets -> data/<date>/sources/<key>.csv
+
+The snapshot is written file-by-file through a .tmp + rename, so an interrupted
+run never leaves a half-written file behind. A snapshot carries no wall-clock
+timestamps, so re-running refresh.py on unchanged upstream data reproduces the
+same bytes (catalogue.json, sources, manifest.json, index.html).
 """
-import json, time, urllib.request, os
-from datetime import datetime, timezone
+from __future__ import annotations
 
-BASE = "https://api-production.data.gov.sg/v2/public/api/datasets"
-OUT = os.path.dirname(os.path.abspath(__file__))
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import time
+import urllib.error
+import urllib.request
 
-def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "dgs-mirror/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read())
+import build
+import sources
 
-def pull():
-    all_ds, page, pages = [], 1, None
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(ROOT, "data")
+USER_AGENT = "sg-gov-data-mirror/2.0 (+https://github.com/Kytosyn/data-gov-sg-mirror)"
+SGT = dt.timezone(dt.timedelta(hours=8))
+DOWNLOAD_PAUSE_SECONDS = 10  # data.gov.sg publishes 2 downloads / 10 s without an API key
+DOWNLOAD_RETRY_BASE_SECONDS = 8  # 429s are common on the download endpoint without a key
+
+CATALOGUE_KEYS = [
+    "datasetId", "name", "description", "format", "lastUpdatedAt",
+    "managedByAgencyName", "createdAt", "status", "isDeprecated",
+    "coverageStart", "coverageEnd",
+]
+
+
+def _request(url: str, timeout: int = 60) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _get_json(url: str, attempts: int = 4, backoff: float = 2.0):
+    last = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return json.loads(_request(url).decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001 - retry any transport/decode error
+            last = exc
+            print(f"  retry {attempt}/{attempts} for {url}: {exc}")
+            time.sleep(backoff * attempt)
+    raise SystemExit(f"failed to fetch {url}: {last}")
+
+
+def _write_atomic(path: str, data: bytes) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _canonical_dataset(rec: dict) -> dict:
+    out = {k: rec[k] for k in CATALOGUE_KEYS if k in rec}
+    for k in sorted(rec):
+        if k not in out:
+            out[k] = rec[k]
+    return out
+
+
+def fetch_catalogue() -> tuple:
+    """Pull every listing page. Returns (records, pages, raw_bytes)."""
+    rows = []
+    page, pages = 1, None
     while pages is None or page <= pages:
-        for attempt in range(3):
-            try:
-                d = get(f"{BASE}?page={page}")
-                break
-            except Exception as e:
-                print(f"  page {page} retry {attempt+1}: {e}")
-                time.sleep(2)
-        else:
-            raise SystemExit(f"page {page} failed after 3 attempts")
-        data = d.get("data", {})
+        payload = _get_json(sources.CATALOGUE_PAGE_URL.format(page=page))
+        data = payload.get("data") or {}
         if pages is None:
-            pages = data.get("pages", 0)
-            print(f"pages: {pages}")
-        batch = data.get("datasets", [])
+            pages = int(data.get("pages") or 0)
+            print(f"  catalogue: {pages} pages, {data.get('totalRowCount', '?')} datasets reported")
+        batch = data.get("datasets") or []
         if not batch:
             break
-        all_ds.extend(batch)
+        rows.extend(batch)
+        if page % 50 == 0 or page == pages:
+            print(f"  catalogue: page {page}/{pages} ({len(rows)} datasets)")
         page += 1
-    return all_ds
+    if not rows:
+        raise SystemExit("catalogue fetch returned no datasets")
+    rows = [_canonical_dataset(r) for r in rows]
+    rows.sort(key=lambda r: r.get("datasetId", ""))
+    raw = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return rows, pages, raw
+
+
+def fetch_source_csv(dataset_id: str) -> bytes:
+    payload = _get_json(sources.DOWNLOAD_INITIATE_URL.format(dataset_id=dataset_id),
+                        attempts=5, backoff=DOWNLOAD_RETRY_BASE_SECONDS)
+    url = (payload.get("data") or {}).get("url")
+    if not url:
+        raise SystemExit(f"no download url for {dataset_id}: {payload}")
+    data = _request(url, timeout=300)
+    if not data or b"\n" not in data[:2000]:
+        raise SystemExit(f"download for {dataset_id} looks empty or not CSV ({len(data)} bytes)")
+    return data
+
+
+def _count_csv_rows(data: bytes) -> int:
+    import csv
+    import io
+    text = data.decode("utf-8-sig", errors="replace")
+    return max(0, sum(1 for _ in csv.reader(io.StringIO(text))) - 1)
+
+
+def snapshot_date_from_args(value: str | None) -> str:
+    if value:
+        dt.date.fromisoformat(value)  # validate
+        return value
+    return dt.datetime.now(SGT).date().isoformat()
+
+
+def refresh(date: str) -> str:
+    snapshot_dir = os.path.join(DATA_DIR, date)
+    src_dir = os.path.join(snapshot_dir, "sources")
+    os.makedirs(src_dir, exist_ok=True)
+
+    print(f"refreshing snapshot {date} -> {os.path.relpath(snapshot_dir, ROOT)}")
+    rows, pages, raw = fetch_catalogue()
+    _write_atomic(os.path.join(snapshot_dir, "catalogue.json"), raw)
+    print(f"  catalogue.json: {len(rows)} datasets, {len(raw):,} bytes, sha256 {_sha256(raw)[:12]}")
+
+    manifest_sources = {}
+    for index, src in enumerate(sources.SOURCES):
+        if index:
+            time.sleep(DOWNLOAD_PAUSE_SECONDS)
+        print(f"  fetching {src['key']} ({src['dataset_id']})…")
+        data = fetch_source_csv(src["dataset_id"])
+        _write_atomic(os.path.join(src_dir, src["file"]), data)
+        n_rows = _count_csv_rows(data)
+        manifest_sources[src["key"]] = {
+            "datasetId": src["dataset_id"],
+            "title": src["title"],
+            "publisher": src["publisher"],
+            "file": "sources/" + src["file"],
+            "url": sources.DOWNLOAD_INITIATE_URL.format(dataset_id=src["dataset_id"]),
+            "records": n_rows,
+            "sha256": _sha256(data),
+        }
+        print(f"    {src['file']}: {n_rows} rows, {len(data):,} bytes, sha256 {_sha256(data)[:12]}")
+
+    manifest = {
+        "snapshot": date,
+        "generatedBy": "refresh.py",
+        "licence": "Singapore Open Data Licence version 1.0",
+        "licenceUrl": "https://data.gov.sg/open-data-licence",
+        "catalogue": {
+            "url": sources.CATALOGUE_PAGE_URL,
+            "pages": pages,
+            "records": len(rows),
+            "file": "catalogue.json",
+            "sha256": _sha256(raw),
+        },
+        "sources": manifest_sources,
+    }
+    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    _write_atomic(os.path.join(snapshot_dir, "manifest.json"), manifest_bytes)
+    print(f"  manifest.json: {len(manifest_bytes):,} bytes")
+    return snapshot_dir
+
+
+def build_from(snapshot_dir: str) -> int:
+    html = build.render_html(snapshot_dir)
+    tmp = build.OUTPUT_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(html)
+    os.replace(tmp, build.OUTPUT_PATH)
+    print(f"built index.html: {len(html):,} bytes from {os.path.basename(os.path.normpath(snapshot_dir))}")
+    return len(html)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--date", help="snapshot date YYYY-MM-DD (default: today, Asia/Singapore)")
+    parser.add_argument("--build-only", action="store_true", help="skip fetching; rebuild index.html only")
+    args = parser.parse_args(argv)
+
+    if args.build_only:
+        snapshot_dir = (os.path.join(DATA_DIR, args.date) if args.date else build.latest_snapshot())
+        if not os.path.isdir(snapshot_dir):
+            raise SystemExit(f"snapshot not found: {snapshot_dir}")
+        build_from(snapshot_dir)
+        return 0
+
+    date = snapshot_date_from_args(args.date)
+    snapshot_dir = refresh(date)
+    build_from(snapshot_dir)
+
+    # Print the counts the page was built from.
+    with open(os.path.join(snapshot_dir, "manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    print(f"catalogue: {manifest['catalogue']['records']} datasets over {manifest['catalogue']['pages']} pages")
+    for key, info in manifest["sources"].items():
+        print(f"{key}: {info['records']} rows")
+    return 0
+
 
 if __name__ == "__main__":
-    print("pulling catalogue...")
-    ds = pull()
-    json.dump(ds, open(os.path.join(OUT, "catalogue.json"), "w"))
-    print(f"saved {len(ds)} datasets to catalogue.json")
-    print("now regenerate index.html from catalogue.json")
+    raise SystemExit(main())

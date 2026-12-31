@@ -1,9 +1,11 @@
-# data.gov.sg — Offline Mirror
+# SG Government Data Archive — offline mirror
 
-A complete, searchable snapshot of the Singapore Government open data catalogue.
-Built from the official public API under the **Singapore Open Data Licence**.
+A searchable, self-contained snapshot of Singapore government public data: the
+data.gov.sg dataset catalogue plus row-level **contract awards, tenders and budget
+lines**. Built from the official public APIs under the **Singapore Open Data
+Licence**.
 
-**4,665 datasets · 74 agencies · 467 API pages · snapshot 2026-11-06**
+**5,628 datasets · 17,825 contract awards · 1,228 tenders · 1,560 budget lines · snapshot 2027-01-01**
 
 ---
 
@@ -13,65 +15,79 @@ Built from the official public API under the **Singapore Open Data Licence**.
 index.html      ← double-click, works fully offline, no server needed
 ```
 
-Everything is embedded in one file. Search, filter, and sort all 4,665 datasets
-client-side.
+One file, 26,241 records. Search everything at once, filter by collection, agency,
+category, date range and SGD value, sort, and page through all of it.
+
+| Collection | Records | Source (data.gov.sg dataset) | Publisher | What a row is |
+|---|---|---|---|---|
+| Datasets | 5,628 | catalogue listing API | 74 agencies | one data.gov.sg dataset: agency, format, last update, coverage dates, deprecated flag |
+| Contract awards | 17,825 | [Government Procurement via GeBIZ](https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view) | Ministry of Finance | awarded tender line: agency, supplier, award date, awarded amount (SGD), tender reference |
+| Tenders | 1,228 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent |
+| Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
+
+Filters: collection, agency (150 distinct), category (22 distinct), date from/to,
+minimum/maximum SGD value. Sorts: newest, oldest, value high→low, value low→high,
+title, agency.
 
 ---
 
 ## What's better than data.gov.sg
 
-| Feature | data.gov.sg | This mirror |
+| Feature | data.gov.sg | This archive |
 |---|---|---|
-| Full catalogue in one file | — (paginated 10/page) | ✅ all 4,665 |
+| Full catalogue in one file | — (paginated 10/page) | ✅ all 5,628 |
 | Works offline | — | ✅ |
-| Search across name + agency | partial | ✅ full-text |
+| Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,613 rows |
+| Filter contracts by agency / category / date / SGD value | — | ✅ |
+| Search across every collection at once | — | ✅ |
 | Filter by staleness | — | ✅ 5 age buckets |
-| Filter by agency | ✅ | ✅ all 74 |
-| Sort by age/name/agency | limited | ✅ 5 orders |
-| Duplicate detection | — | ✅ 50 found |
-| Quality metrics | — | ✅ below |
-| Change history | — | ✅ snapshot-dated |
+| Duplicate detection | — | ✅ 54 names found |
+| Deprecated datasets flagged | API field only | ✅ shown on the row |
+| Change history / snapshot diff | — | ❌ not yet (backlog) |
 
 ---
 
-## Data quality findings
+## Data quality findings (snapshot 2027-01-01)
 
-### Staleness — the big one
+All figures below are computed from `data/2027-01-01/`; the full audit, including
+the 2026-11-06 comparison and data-quality notes per source, is in
+[`docs/AUDIT.md`](docs/AUDIT.md).
 
-**39% of the catalogue is more than 2 years out of date.**
+### Catalogue staleness — at the snapshot date
+
+**24% of the catalogue is more than 2 years out of date** (it was 39% in the
+2026-11-06 snapshot; ~2,700 datasets were updated in the 31–90 days before this
+snapshot, so the share moves with the snapshot date).
 
 | Age | Datasets | Share |
 |---|---|---|
-| ≤ 30 days | 362 | 7.8% |
-| 31–90 days | 278 | 6.0% |
-| 91–365 days | 1,901 | 40.8% |
-| 1–2 years | 296 | 6.3% |
-| **> 2 years** | **1,828** | **39.2%** |
+| ≤ 30 days | 449 | 8.0% |
+| 31–90 days | 2,769 | 49.2% |
+| 91–365 days | 719 | 12.8% |
+| 1–2 years | 342 | 6.1% |
+| **> 2 years** | **1,349** | **24.0%** |
 
-The oldest datasets date to **2015** — SingStat census tables. The newest were
-updated the day of the snapshot (PSI Forecast, CEA Salesperson Information, MFA
-website datasets).
+Oldest dataset: updated 2011-03-18. Newest: updated on the snapshot day, 2027-01-01.
 
 ### Formats
 
 | Format | Count | Share |
 |---|---|---|
-| CSV | 4,048 | 86.8% |
-| GEOJSON | 566 | 12.1% |
-| XLSX | 27 | 0.6% |
-| API | 22 | 0.5% |
+| CSV | 4,995 | 88.8% |
+| GEOJSON | 579 | 10.3% |
+| XLSX | 30 | 0.5% |
+| API | 22 | 0.4% |
 | PDF | 2 | 0.04% |
-
-Heavily tabular. Only 22 real-time APIs.
 
 ### Agency concentration
 
-SingStat alone publishes **2,314 datasets — 49.6% of the entire catalogue**.
+Singapore Department of Statistics publishes **3,255 datasets — 57.8% of the
+catalogue**.
 
 | Agency | Datasets |
 |---|---|
-| Singapore Department of Statistics | 2,314 |
-| Urban Redevelopment Authority | 370 |
+| Singapore Department of Statistics | 3,255 |
+| Urban Redevelopment Authority | 372 |
 | Ministry of Manpower | 244 |
 | National Environment Agency | 209 |
 | National Library Board | 109 |
@@ -83,65 +99,85 @@ SingStat alone publishes **2,314 datasets — 49.6% of the entire catalogue**.
 
 ### Metadata gaps
 
-- **34%** missing `coverageStart`
-- **45%** missing `coverageEnd`
-- **29%** missing both — no temporal coverage at all
-- **50 duplicate dataset names** (same title, different IDs)
+- **39.5%** missing `coverageStart` (2,225)
+- **49.1%** missing `coverageEnd` (2,761)
+- **39.5%** missing both — no temporal coverage at all (2,222)
+- **54 duplicate dataset names** (108 rows)
+- **554** records with an empty description
+- **158** records flagged `isDeprecated: true` (shown as a badge in the explorer)
 
-### Duplicates
+### Contracts, tenders and budgets — what the rows say
 
-50 dataset names appear more than once, e.g.:
-- "Number Of Vaccinated Children At 2 Years Of Age…" ×2
-- "Visits To Selected Places Of Interest, Quarterly" ×2
-- "Marriages By Residential Status Of Grooms And Brides, Annual" ×2
-
-These are likely genuine re-publications or stale twins — worth checking before
-consuming.
+- **17,825 award lines** in the GeBIZ procurement dataset (FY2021 → 2026) total
+  **S$123.8 bn**; median award S$196,960; **4,476** awards of S$1 M or more,
+  **1,248** of S$10 M or more; **6,151** distinct suppliers.
+  Top agencies by awarded value: Land Transport Authority S$34.8 bn, Housing &
+  Development Board S$33.4 bn, Ministry of Health S$10.4 bn.
+- **639** GeBIZ tenders closed with no award (row kept as a tender, no value).
+- **589** SLA state-property tender results (2004 → 2025); 521 carry a numeric
+  **monthly** rent (unit `SGD/month`), the rest read `No Award` / `No Bidders`.
+- **1,560 budget lines**: Government Total Expenditure 1997–2026 (Actual,
+  Revised for FY2025, Estimated for FY2026) by sector, ministry and Operating /
+  Development; Government Fiscal Position 1997–2026 (Revenue, Expenditure,
+  Balance lines).
+- Contract and tender **categories are derived** from the tender description with a
+  keyword classifier (documented in `build.py::CATEGORY_RULES`): Others 5,804
+  (31.4%), Construction & works 3,038, Facilities & estate 2,348, IT & digital
+  2,238, Consultancy & professional 1,743, Goods & equipment 1,716, Health &
+  medical 730, Manpower & training 601, Transport & logistics 246; SLA tenders are
+  categorised `State property`.
 
 ---
 
 ## How it was built
 
 ```
-GET https://api-production.data.gov.sg/v2/public/api/datasets?page=1..467
+GET https://api-production.data.gov.sg/v2/public/api/datasets?page=1..563   -> catalogue (10/page)
+GET https://api-open.data.gov.sg/v1/public/api/datasets/{id}/initiate-download -> presigned CSV url
 ```
 
-467 sequential pages, 10 datasets each, no rate limiting encountered on the
-listing endpoint. ~3 minutes total.
-
-Other endpoints available for extension:
-
-| Purpose | Endpoint |
-|---|---|
-| List datasets | `api-production.data.gov.sg/v2/public/api/datasets?page=N` |
-| Dataset metadata | `api-production.data.gov.sg/v2/public/api/datasets/{id}/metadata` |
-| Download | `api-open.data.gov.sg/v1/public/api/datasets/{id}/initiate-download` |
-
-Rate limits per 10s without an API key: 6 realtime / 4 datastore search /
-2 downloads. Higher with a free key.
-
----
-
-## Attribution
-
-Contains information from the data.gov.sg dataset catalogue accessed on
-2026-11-06 from the Government of Singapore, made available under the terms of
-the **Singapore Open Data Licence version 1.0**
-(https://data.gov.sg/open-data-licence).
-
-This is an independent mirror. It is **not** endorsed by, affiliated with, or
-officially connected to the Government of Singapore or GovTech.
+563 listing pages take ~3 min 20 s with no throttling. The download endpoint
+rate-limits unkeyed callers (HTTP 429): `refresh.py` pauses 10 s between downloads
+and backs off 8 s × attempt. No API key, account or payment is used.
 
 ---
 
 ## Rebuilding
 
 ```bash
-python3 refresh.py     # re-pulls all 467 pages, regenerates index.html + catalogue.json
+python3 refresh.py          # fetch today's snapshot (SGT) into data/<date>/, rebuild index.html
+python3 refresh.py --date 2027-01-01
+python3 build.py            # no network: rebuild index.html from the latest snapshot
+python3 build.py --check    # exit 1 if index.html does not match a fresh build
 ```
+
+`build.py` is deterministic: the same snapshot directory always produces the same
+`index.html` bytes. Re-running `refresh.py` on unchanged upstream data reproduces
+the same `catalogue.json`, source CSVs, `manifest.json` and `index.html`
+(verified on two consecutive live runs on 1 Jan 2027).
+
+---
 
 ## Files
 
-- `index.html` — the explorer (1.4 MB, self-contained)
-- `catalogue.json` — raw catalogue, 4,665 records (3.2 MB)
-- `refresh.py` — re-pull script
+- `index.html` — the explorer (5.3 MB, self-contained, built from the snapshot)
+- `build.py` — deterministic snapshot → `index.html` builder (`--check` mode)
+- `refresh.py` — fetches the catalogue + four source datasets into `data/<date>/`, then builds
+- `sources.py` — the source registry (dataset ids, publishers, endpoints)
+- `templates/explorer.html` — page template (CSS + JS) the builder fills in
+- `data/2027-01-01/` — the committed snapshot: `catalogue.json` (5,628 records),
+  `sources/*.csv` (the four public money datasets, verbatim), `manifest.json`
+  (counts and sha256 per file)
+- `docs/AUDIT.md` — audit of the mirror and of the available sources
+- `docs/ROADMAP.md` — gaps and stage acceptance checks
+
+---
+
+## Attribution
+
+Contains information from data.gov.sg datasets accessed on 2027-01-01 from the
+Government of Singapore, made available under the terms of the **Singapore Open
+Data Licence version 1.0** (https://data.gov.sg/open-data-licence).
+
+This is an independent archive. It is **not** endorsed by, affiliated with, or
+officially connected to the Government of Singapore or GovTech.
