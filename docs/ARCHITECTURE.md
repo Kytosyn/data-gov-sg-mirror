@@ -5,9 +5,9 @@ Repo: `Kytosyn/data-gov-sg-mirror`
 
 This is the operator's reference: where the data comes from, how a snapshot is
 laid out, how `refresh.py` and `build.py` turn it into `index.html`, what the
-explorer can search, how the design system is embedded, what the API limits
-are, and how the site is deployed. Attribution and the licence are in
-[`../NOTICE`](../NOTICE) and [`../LICENSE`](../LICENSE).
+explorer can search and export to CSV, how the design system is embedded, what
+the API limits are, and how the site is deployed. Attribution and the licence
+are in [`../NOTICE`](../NOTICE) and [`../LICENSE`](../LICENSE).
 
 ---
 
@@ -268,6 +268,10 @@ vanilla JavaScript in the page.
   compare precomputed lower-cased keys.
 - **Paging**: 100 rows per page, `Prev` / `Next` buttons with a "Showing X–Y of
   Z · page N of M" line; no row cutoff.
+- **CSV export**: the `#export` button ("Export CSV", on the pager row beside
+  `#pinfo`, disabled when no rows match) serialises `state.rows` — the whole
+  filtered and sorted result set across every page — into a CSV download (see
+  §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
   `deprecated` badge; record rows show reference · party · note underneath),
@@ -320,7 +324,45 @@ vanilla JavaScript in the page.
   its badge modifier from a fixed `FMT_BADGE` lookup and renders the text with
   `esc()`; titles, agencies, categories, dates, coverage, descriptions, party,
   reference and note are escaped; `build.py` escapes the page title, subtitle,
-  source list and snapshot date too.
+  source list and snapshot date too. The CSV export is serialised as data into a
+  `Blob` string and never written into the page's HTML (`tests/test_export.py`
+  pins the two `innerHTML` writes to the rows and stats cells only).
+
+### 6.2 CSV export
+
+`Export CSV` (`#export`) downloads the current result set as
+`sg-gov-data-<snapshot>-<rowcount>rows.csv` — e.g.
+`sg-gov-data-2027-01-01-17825rows.csv` for all contract awards. It exports
+**all of `state.rows`** (the filtered + sorted set, every page), not the 100
+rendered rows, in the current sort order. The button is disabled when no rows
+match, sits on the pager row (`<nav class="pager">`) beside `#pinfo`, and uses
+the existing `kyt-btn kyt-btn--secondary kyt-btn--sm` classes — no new
+dependency and no inline colour.
+
+- **Columns**, in fixed order: `title`, `collection`, `agency`, `category`,
+  `date`, `value`, `unit`, `party`, `reference`, `note`, `dataset_id`,
+  `description`.
+- **Cell rules**: `collection` is the Collection label (`Datasets`, `Contract
+  awards`, `Tenders`, `Budget lines`); `value` is the raw number with no
+  currency symbol and no thousands separators (empty when the row has no
+  value); `unit` is `SGD`, `SGD/month` or empty; `dataset_id` is the
+  data.gov.sg dataset id for dataset rows and empty for contract/tender/budget
+  rows; `reference` is the tender number and empty for dataset, SLA and budget
+  rows; fields not applicable to a row are empty. `date` is the ISO
+  (`YYYY-MM-DD`) date shown in the table.
+- **Encoding**: UTF-8 BOM (`\uFEFF`) at the start so Excel detects the
+  encoding; LF record separator; RFC 4180 quoting — any field containing `,`,
+  `"`, CR or LF is wrapped in double quotes with inner quotes doubled.
+- **Formula-injection hardening**: a text cell whose first character is `=`,
+  `+`, `-` or `@` gets a leading apostrophe (`'`). The hardened columns are
+  `title`, `collection`, `agency`, `category`, `unit`, `party`, `reference`,
+  `note`, `dataset_id`, `description`; the numeric `value` column and the
+  ISO-normalised `date` column are never rewritten.
+- **Download**: `new Blob([csv], {type: "text/csv;charset=utf-8"})` →
+  `URL.createObjectURL(blob)` → a temporary `<a download>` appended to the body,
+  clicked and removed → `URL.revokeObjectURL(url)` (the object URL is revoked
+  after the click; `tests/test_export.py` proves the real download is
+  byte-identical to the Blob text).
 
 ---
 

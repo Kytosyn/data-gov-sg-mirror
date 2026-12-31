@@ -21,7 +21,8 @@ the Vercel project, deploy commands and verification.
 One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
 **description** — filter by collection, agency, category, dataset freshness,
-date range and SGD value, sort, and page through all of it.
+date range and SGD value, sort, page through all of it, and export the filtered
+result set to CSV.
 
 | Collection | Records | Source (data.gov.sg dataset) | Publisher | What a row is |
 |---|---|---|---|---|
@@ -33,6 +34,33 @@ date range and SGD value, sort, and page through all of it.
 Filters: collection, agency (150 distinct), category (22 distinct), dataset
 freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
 newest, oldest, value high→low, value low→high, title, agency.
+
+### Export to CSV
+
+Filter and sort to the rows you need, then press **Export CSV** beside the pager
+(same row as the "Showing X–Y of Z" line). The button is disabled when no rows
+match. It downloads
+`sg-gov-data-<snapshot>-<rowcount>rows.csv` — e.g.
+`sg-gov-data-2027-01-01-17825rows.csv` for every contract award — and contains
+**every matching row, every page**, not just the 100 rows on screen, in the
+current sort order.
+
+The file begins with a UTF-8 BOM (`\uFEFF`) so Excel detects the
+encoding, is RFC 4180 quoted (a field containing a comma, a double quote, CR or
+LF is wrapped in double quotes with inner quotes doubled; LF record separator),
+and is hardened against spreadsheet formula injection: a text cell that begins
+with `=`, `+`, `-` or `@` is prefixed with a single quote `'`. The numeric
+`value` column is never altered. Columns, in order:
+
+`title`, `collection`, `agency`, `category`, `date`, `value`, `unit`, `party`,
+`reference`, `note`, `dataset_id`, `description`
+
+`collection` is the Collection label (`Datasets`, `Contract awards`, `Tenders`,
+`Budget lines`); `value` is the raw number with no currency symbol and no
+thousands separators (blank when absent); `unit` is `SGD`, `SGD/month` or blank;
+`dataset_id` is the data.gov.sg dataset id for dataset rows and blank for
+contract/tender/budget rows; `reference` is the tender number (blank for
+dataset, SLA and budget rows); fields that do not apply to a row are empty.
 
 ---
 
@@ -47,6 +75,7 @@ newest, oldest, value high→low, value low→high, title, agency.
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
+| Get the filtered rows out | — (browse page by page) | ✅ Export CSV of every matching row, all pages, 12 columns |
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
@@ -316,7 +345,12 @@ byte-identical to the repo `index.html` (sha256 `0c82c7d2…6357d57`, 7,461,531
 bytes), snapshot `2027-01-01` with 5,628 datasets / 17,825 contracts / 1,228
 tenders / 1,560 budget lines, the archive `manifest.json` and all five archive
 files match `manifest.json` sha256 and record counts, and 180 headless-Chromium
-assertions pass.
+assertions pass. That served-page sha256 and byte count are the page as deployed
+from `d5584f9`; the CSV export (review cycle 1, `t_d92c5fc5`) rebuilds
+`index.html`, so once that change lands on `master` the site redeploys and
+`verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` should be re-run
+to confirm the new page digest (the CSV export itself is asserted against the
+committed `index.html` by `tests/test_export.py`).
 
 ---
 
@@ -354,6 +388,15 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   class defined, `prefers-color-scheme` light/dark with no toggle, WCAG 2.2
   contrast including badge text on translucent fills, labels/ARIA/focus, and
   the escaping hardening (options via `textContent`, fixed format-tag lookup).
+- `tests/test_export.py` — the CSV export: the `#export` button, the 12-column
+  schema, the `sg-gov-data-<snapshot>-<rowcount>rows.csv` filename pattern, the
+  BOM, RFC 4180 quoting and the formula hardening pinned in the template; then
+  the real `index.html` and a hostile fixture page exported in headless Chromium
+  (`ui_browser_check.mjs` `csv` mode), parsed with the stdlib `csv` module and
+  compared cell by cell against a Python reference — every matching row (not
+  100), the current sort order, values with commas/quotes/newlines round-tripped
+  unchanged, `=`-leading text prefixed with `'` while a negative numeric `value`
+  stays unprefixed, and the real downloaded file byte-identical to the Blob.
 - `tests/test_deploy.py` — `vercel.json` is a static no-build config,
   `.vercelignore` leaves exactly the explorer + archive upload set, and
   `verify_deploy.py` passes against that set served over HTTP locally (and
