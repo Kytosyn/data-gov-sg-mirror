@@ -448,10 +448,20 @@ def full_ui_expectations() -> dict:
     description = re.sub(r"\s+", " ", dataset.get("description") or "").strip()
     shown = description if len(description) <= 280 else description[:279] + "\u2026"
 
+    # The Category dropdown groups two disjoint taxonomies: record rows carry
+    # the procurement/expenditure category, dataset rows the file format. Both
+    # lists keep the payload CAT (alphabetical) order inside their optgroup.
+    cats = payload["CAT"]
+    record_cats = {cats[r[3]] for r in payload["R"]}
+    record_categories = [c for c in cats if c in record_cats]
+    dataset_formats = [c for c in cats if c not in record_cats]
+
     return {
         "meta": meta,
         "agencies": payload["AG"],
-        "categories": payload["CAT"],
+        "categories": cats,
+        "recordCategories": record_categories,
+        "datasetFormats": dataset_formats,
         "initialMatching": initial_matching,
         "queries": queries,
         "freshness": freshness,
@@ -533,5 +543,65 @@ def hash_ui_expectations() -> dict:
         "stale": stale["total"],
         "cat": cat,
         "catContracts": cat_contracts["total"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Category dropdown grouping: expectation object for the "catgroups" UI mode
+#
+# The Category filter mixes two disjoint taxonomies: record rows carry the
+# procurement/expenditure category (17 values), dataset rows the file format
+# (5 values). The page groups them into two <optgroup>s but keeps the raw
+# category string as each option's value.
+# ---------------------------------------------------------------------------
+
+def cat_groups() -> dict:
+    payload = snapshot()["payload"]
+    cats = payload["CAT"]
+    counts = {}
+    record_cats = set()
+    for d in payload["D"]:
+        c = cats[d[3]]
+        counts[c] = counts.get(c, 0) + 1
+    for r in payload["R"]:
+        c = cats[r[3]]
+        counts[c] = counts.get(c, 0) + 1
+        record_cats.add(c)
+
+    def label(c: str) -> str:
+        return "%s (%s)" % (c, format(counts.get(c, 0), ","))
+
+    record = [c for c in cats if c in record_cats]
+    formats = [c for c in cats if c not in record_cats]
+    return {
+        "counts": counts,
+        "recordCategories": record,
+        "datasetFormats": formats,
+        "recordLabels": [label(c) for c in record],
+        "datasetFormatLabels": [label(c) for c in formats],
+    }
+
+
+def catgroups_ui_expectations() -> dict:
+    groups = cat_groups()
+    it = expected_filter(cat="IT & digital")
+    csv = expected_filter(cat="CSV")
+    assert len(groups["recordCategories"]) == 17
+    assert groups["datasetFormats"] == ["API", "CSV", "GEOJSON", "PDF", "XLSX"]
+    assert it["total"] == 2238 and it["byKind"]["dataset"] == 0
+    # cat=CSV is the CSV format only (4,995); the five formats sum to 5,628.
+    assert csv["total"] == 4995 and csv["byKind"]["dataset"] == 4995
+    assert sum(groups["counts"][c] for c in groups["datasetFormats"]) == 5628
+    return {
+        "recordCategories": groups["recordCategories"],
+        "datasetFormats": groups["datasetFormats"],
+        "recordLabels": groups["recordLabels"],
+        "datasetFormatLabels": groups["datasetFormatLabels"],
+        "formats": {c: groups["counts"][c] for c in groups["datasetFormats"]},
+        "itCategory": "IT & digital",
+        "itTotal": it["total"],
+        "csvCategory": "CSV",
+        "csvTotal": csv["total"],
+        "datasetTotal": 5628,
     }
 

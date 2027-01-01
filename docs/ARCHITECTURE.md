@@ -259,8 +259,12 @@ vanilla JavaScript in the page.
 - **Filters**: collection `kind` (`dataset`, `contract`, `tender`, `budget`),
   dataset freshness `fresh` (`fresh` ≤ 30 days, `recent` 31–90, `aging` 91–365,
   `old` 1–2 years, `stale` > 2 years; records have no age and drop out when a
-  bucket is selected), `agency`, `cat` (category — formats for dataset rows,
-  classifier/sector for record rows), date range `dfrom` / `dto` (ISO date
+  bucket is selected), `agency`, `cat` (category — the dropdown groups the 17
+  procurement/expenditure categories and the 5 dataset file formats
+  (CSV/GEOJSON/XLSX/API/PDF) as two `<optgroup>`s: formats for dataset rows,
+  classifier/sector for record rows; the option value stays the raw category
+  string so `r.cat === f.cat`, the URL hash and the CSV export are unchanged),
+  date range `dfrom` / `dto` (ISO date
   comparison), and SGD value range `vmin` / `vmax` (numeric rows only; blanks
   are excluded when a value filter is active).
 - **Sort** (`sort`): `date-desc` (default, newest first), `date-asc`,

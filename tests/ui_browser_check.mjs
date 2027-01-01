@@ -351,8 +351,9 @@ async function runFull(page, expect, checks, obs) {
   checks.equal("category option count (All + every category)", options.cat.length, 1 + meta.categories);
   checks.add("agency options match payload AG",
     JSON.stringify(options.agencyValues.slice(1)) === JSON.stringify(expect.agencies), options.agency.length);
-  checks.add("category options match payload CAT",
-    JSON.stringify(options.catValues.slice(1)) === JSON.stringify(expect.categories), options.cat.length);
+  checks.add("category options match payload CAT (procurement categories then dataset formats)",
+    JSON.stringify(options.catValues.slice(1)) ===
+      JSON.stringify(expect.recordCategories.concat(expect.datasetFormats)), options.cat.length);
 
   // -- accessibility markup, metadata and fonts ------------------------------
   const markup = await page.evaluate(`(() => {
@@ -992,10 +993,88 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "catgroups": the Category filter groups procurement categories and
+// dataset file formats into two <optgroup>s while keeping raw option values
+// ---------------------------------------------------------------------------
+
+async function runCatGroups(page, expect, checks, obs) {
+  await page.goto(pageUrl(process.argv[3]));
+  const dom = await page.evaluate(`(() => {
+    const sel = document.getElementById("cat");
+    const groups = Array.from(sel.querySelectorAll("optgroup")).map((g) => ({
+      label: g.label,
+      values: Array.from(g.querySelectorAll("option")).map((o) => o.value),
+      texts: Array.from(g.querySelectorAll("option")).map((o) => o.textContent),
+    }));
+    const loose = Array.from(sel.children)
+      .filter((el) => el.tagName === "OPTION")
+      .map((o) => ({ value: o.value, text: o.textContent }));
+    return { groups, loose };
+  })()`);
+  obs.dom = dom;
+  checks.equal("category select has two optgroups", dom.groups.map((g) => g.label),
+    ["Procurement categories", "Dataset formats"]);
+  checks.equal("the only ungrouped option is 'All categories'", dom.loose,
+    [{ value: "", text: "All categories" }]);
+  checks.equal("procurement optgroup holds the 17 record categories",
+    dom.groups[0].values, expect.recordCategories);
+  checks.equal("procurement optgroup labels carry the counts",
+    dom.groups[0].texts, expect.recordLabels);
+  checks.equal("dataset-format optgroup holds the 5 file formats",
+    dom.groups[1].values, expect.datasetFormats);
+  checks.equal("dataset-format optgroup labels carry the counts",
+    dom.groups[1].texts, expect.datasetFormatLabels);
+  checks.equal("CSV option label shows 4,995",
+    dom.groups[1].texts[expect.datasetFormats.indexOf("CSV")],
+    "CSV (" + fmt(expect.formats.CSV) + ")");
+  checks.add("record categories and dataset formats are disjoint",
+    dom.groups[0].values.filter((v) => dom.groups[1].values.includes(v)).length === 0);
+
+  // Filtering by a procurement category: records only, zero dataset rows.
+  await setFilters(page, { cat: expect.itCategory });
+  const it = await page.evaluate(`({
+    matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+    stats: Array.from(document.querySelectorAll("#stats .stat")).map((el) => el.textContent.trim()),
+    hash: location.hash,
+    badges: Array.from(document.querySelectorAll("#rows td:nth-child(2) .kyt-badge")).map((el) => el.textContent),
+    cats: Array.from(document.querySelectorAll("#rows td.cat")).map((el) => el.textContent.trim()),
+  })`);
+  obs.it = it;
+  checks.equal("cat=IT & digital shows its record count", it.matching, expect.itTotal);
+  checks.equal("cat=IT & digital matches zero datasets", parseCount(it.stats[1]), 0);
+  checks.add("cat=IT & digital rows carry no dataset badge",
+    it.badges.every((b) => b !== "Datasets"), it.badges.slice(0, 3).join(" | "));
+  checks.add("cat=IT & digital rows all show the category",
+    it.cats.every((c) => c === expect.itCategory), it.cats.slice(0, 3).join(" | "));
+  checks.equal("hash keeps the raw category value", it.hash,
+    "#cat=" + encodeURIComponent(expect.itCategory));
+
+  // Filtering by a dataset format: dataset rows only.
+  await setFilters(page, { cat: expect.csvCategory });
+  const csv = await page.evaluate(`({
+    matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+    stats: Array.from(document.querySelectorAll("#stats .stat")).map((el) => el.textContent.trim()),
+    hash: location.hash,
+    badges: Array.from(document.querySelectorAll("#rows td:nth-child(2) .kyt-badge")).map((el) => el.textContent),
+    cats: Array.from(document.querySelectorAll("#rows td.cat")).map((el) => el.textContent.trim()),
+  })`);
+  obs.csv = csv;
+  checks.equal("cat=CSV shows its dataset count", csv.matching, expect.csvTotal);
+  checks.equal("cat=CSV matches only datasets", parseCount(csv.stats[1]), expect.csvTotal);
+  checks.add("cat=CSV rows all carry the Datasets badge",
+    csv.badges.every((b) => b === "Datasets"), csv.badges.slice(0, 3).join(" | "));
+  checks.add("cat=CSV rows all show the CSV format badge",
+    csv.cats.every((c) => c === "CSV"), csv.cats.slice(0, 3).join(" | "));
+  checks.equal("hash keeps the raw format value", csv.hash, "#cat=CSV");
+  checks.add("no console errors or uncaught exceptions (catgroups mode)",
+    page.consoleErrors.length === 0, page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "catgroups"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|catgroups> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1100,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "catgroups") {
+      await runCatGroups(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }
