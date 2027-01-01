@@ -418,7 +418,15 @@ CI: `.github/workflows/ci.yml` runs on every push and pull request to `master`
 (Python 3.13): `python build.py --check`, then `python -m pytest -q -rs` over
 the same stdlib `unittest` suite. The headless-browser tests in
 `tests/test_ui.py` and `tests/test_deploy.py` skip on a runner without Node or
-Chromium, and pytest's `-rs` summary prints the skip reason.
+Chromium, and pytest's `-rs` summary prints the skip reason. A cold Chromium
+start on a shared runner can be slow (the DevTools endpoint is announced late
+while the runner's dbus/GPU probes stall), so the browser driver tolerates one
+slow launch: `tests/ui_browser_check.mjs` waits 45 s for DevTools and retries the
+launch once on a fresh profile before failing with the exit code and stderr
+tail, and `tests/test_deploy.py` retries the over-HTTP check once if it failed
+only with that launch timeout. A real assertion failure is never retried or
+turned into a skip. The workflow also has `workflow_dispatch`, so a red job can
+be re-run from the Actions page with `gh run rerun <run-id>`.
 
 ---
 

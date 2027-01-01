@@ -234,11 +234,78 @@ class StaticServeVerificationTests(unittest.TestCase):
 
     def test_browser_check_over_http(self):
         with verify_deploy.serve_directory(self.staged) as base_url:
-            check = verify_deploy.run_browser_check(base_url, helpers.ROOT)
+            check = run_browser_check_tolerating_one_slow_launch(
+                verify_deploy.run_browser_check, base_url, helpers.ROOT)
         if check.get("skipped"):
             self.skipTest("browser check skipped: %s" % check.get("detail"))
         self.assertTrue(check["ok"], check.get("detail"))
         self.assertIn("assertions passed", check["detail"])
+
+
+# Chromium on a shared CI runner can stall before it announces its DevTools
+# endpoint; tests/ui_browser_check.mjs already waits 45 s and retries the launch
+# once, and this retries the whole check one more time when it failed only on
+# that launch timeout. A real assertion failure is never retried or skipped.
+DEVTOOLS_LAUNCH_TIMEOUT = "did not expose devtools within"
+
+
+def run_browser_check_tolerating_one_slow_launch(runner, base_url, root):
+    """Return the browser check result, retrying once on a launch timeout only."""
+    check = runner(base_url, root)
+    if check.get("skipped") or check.get("ok"):
+        return check
+    if DEVTOOLS_LAUNCH_TIMEOUT not in str(check.get("detail", "")):
+        return check
+    return runner(base_url, root)
+
+
+class BrowserLaunchRetryTests(unittest.TestCase):
+    """The over-HTTP browser check tolerates exactly one Chromium launch timeout."""
+
+    LAUNCH_TIMEOUT = {"name": "headless Chromium UI check over HTTP", "ok": False, "skipped": False,
+                      "detail": "0 of 0 assertions failed against http://127.0.0.1:1/: []; error: "
+                                "Error: chrome launch failed after 2 attempts: chrome did not "
+                                "expose devtools within 45 s (exit code null): dbus/bus.cc:405"}
+    OK = {"name": "headless Chromium UI check over HTTP", "ok": True, "skipped": False,
+          "detail": "217 assertions passed against http://127.0.0.1:1/"}
+    ASSERTION_FAILURE = {"name": "headless Chromium UI check over HTTP", "ok": False,
+                         "skipped": False,
+                         "detail": "2 of 217 assertions failed against http://127.0.0.1:1/: []"}
+
+    def _run(self, results):
+        calls = []
+
+        def runner(base_url, root):
+            calls.append((base_url, root))
+            return results[min(len(calls), len(results)) - 1]
+
+        check = run_browser_check_tolerating_one_slow_launch(runner, "http://127.0.0.1:1/", helpers.ROOT)
+        return check, len(calls)
+
+    def test_retries_once_after_a_devtools_launch_timeout(self):
+        check, calls = self._run([self.LAUNCH_TIMEOUT, self.OK])
+        self.assertEqual(calls, 2)
+        self.assertTrue(check["ok"])
+        self.assertIn("assertions passed", check["detail"])
+
+    def test_still_fails_when_the_retry_times_out(self):
+        check, calls = self._run([self.LAUNCH_TIMEOUT, self.LAUNCH_TIMEOUT])
+        self.assertEqual(calls, 2)
+        self.assertFalse(check["ok"])
+        self.assertIn(DEVTOOLS_LAUNCH_TIMEOUT, check["detail"])
+
+    def test_does_not_retry_real_assertion_failures(self):
+        check, calls = self._run([self.ASSERTION_FAILURE, self.OK])
+        self.assertEqual(calls, 1)
+        self.assertFalse(check["ok"])
+        self.assertIn("2 of 217 assertions failed", check["detail"])
+
+    def test_does_not_retry_or_convert_a_skip(self):
+        skipped = {"name": "headless Chromium UI check over HTTP", "ok": True, "skipped": True,
+                   "detail": "no chromium binary found"}
+        check, calls = self._run([skipped, self.OK])
+        self.assertEqual(calls, 1)
+        self.assertTrue(check["skipped"])
 
 
 if __name__ == "__main__":
