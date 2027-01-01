@@ -28,12 +28,14 @@ date range and SGD value, sort, and page through all of it.
 |---|---|---|---|---|
 | Datasets | 5,628 | catalogue listing API | 74 agencies | one data.gov.sg dataset: agency, format, last update, coverage dates, deprecated flag |
 | Contract awards | 17,825 | [Government Procurement via GeBIZ](https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view) | Ministry of Finance | awarded tender line: agency, supplier, award date, awarded amount (SGD), tender reference |
-| Tenders | 1,228 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent |
+| Tenders | 1,228 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent. The `Tender award` filter hides the 639 no-award rows |
 | Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
 
 Filters: collection, agency (150 distinct), category (22 distinct), parent
 agency (90 distinct — GeBIZ sub-units rolled up to a parent, see
-[Data dictionary](#data-dictionary)), dataset freshness (5 age buckets), date
+[Data dictionary](#data-dictionary)), dataset freshness (5 age buckets),
+tender award status (any / awarded only / no award only — the 639 GeBIZ
+`No award` tenders carry no value and are hidden by `Awarded only`), date
 from/to, minimum/maximum SGD value. Sorts: newest, oldest, value high→low,
 value low→high, title, agency.
 
@@ -51,21 +53,20 @@ index.html#parent=Ministry%20of%20Finance
 ```
 
 - The hash (`location.hash`) is URL-encoded `key=value` pairs joined with `&`,
-  in this order: `q`, `kind`, `agency`, `parent`, `cat`, `fresh`, `dfrom`, `dto`,
-  `vmin`, `vmax`, `sort`, `page`.
-- Empty and default values are left out (empty `q`/`kind`, `sort=date-desc`,
-  `page=0`), so the default view has no hash at all and the bare URL stays
-  clean.
+  in this order: `q`, `kind`, `agency`, `parent`, `cat`, `fresh`, `award`,
+  `dfrom`, `dto`, `vmin`, `vmax`, `sort`, `page`.
+- Empty and default values are left out (empty `q`/`kind`/`award`,
+  `sort=date-desc`, `page=0`), so the default view has no hash at all and the
+  bare URL stays clean.
 - Typing in a filter or changing the sort rewrites the hash in place
   (`history.replaceState`, so typing never piles up history entries) and starts
   again at page 1. Prev/Next add one history entry (`history.pushState`), so
   Back walks the pages; reload keeps the view.
 - Opening a hand-edited hash follows the same rules: unknown keys are ignored,
   an unknown `sort` falls back to `date-desc`, a `kind`, `agency`, `parent`,
-  `cat` or `fresh` outside the page's options is ignored, dates must be
+  `cat`, `fresh` or `award` outside the page's options is ignored, dates must be
   `YYYY-MM-DD`, non-numeric or negative `vmin`/`vmax`/`page` are treated as
-  unset (never `NaN`), and a `page` past the last page clamps to the last
-  page.
+  unset (never `NaN`), and a `page` past the last page clamps to the last page.
 - The full contract is in
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#62-shareable-links-the-url-hash-contract)
   and pinned by `tests/test_hash_state.py` plus the headless-browser `hash`
@@ -81,6 +82,7 @@ index.html#parent=Ministry%20of%20Finance
 | Works offline | — | ✅ |
 | Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,613 rows |
 | Filter contracts by agency / category / date / SGD value | — | ✅ |
+| Hide tenders that were never awarded | no-award rows mixed into the tender results | ✅ `Tender award` filter: awarded only (589) or no award only (639) |
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
@@ -439,14 +441,15 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
 - `tests/test_ui.py` — loads `index.html` in headless Chromium (driven by
   `tests/ui_browser_check.mjs` over the DevTools Protocol using Node's built-in
   WebSocket, no npm packages) and exercises search, every filter (including
-  freshness and the parent-agency roll-up: the Ministry of Finance parent
-  returns 771 rows over its four sub-unit strings), sorting, paging, the empty
-  state, labels/ARIA, theme emulation, embedded fonts, search latency and a
-  hostile-strings fixture (name, agency, format tag, description, records) that
-  must render escaped; its `hash` mode covers the shareable-link contract
-  (typing, reload, literal hash URLs, parent-agency deep link, Next and Back,
-  validation). Skipped with a clear message if Node or Chromium is not
-  installed.
+  freshness, the parent-agency roll-up: the Ministry of Finance parent returns
+  771 rows over its four sub-unit strings, and the tender award filter),
+  sorting, paging, the empty state, labels/ARIA, theme emulation, embedded
+  fonts, search latency and a hostile-strings fixture (name, agency, format tag,
+  description, records) that must render escaped; its `hash` mode covers the
+  shareable-link contract (typing, reload, literal hash URLs, parent-agency
+  deep link, Next and Back, validation) and its `award` mode the tender award
+  filter (26,241 → 25,602 rows, 1,228 → 589 tenders, 639 no-award rows, hash
+  sync). Skipped with a clear message if Node or Chromium is not installed.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,

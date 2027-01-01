@@ -237,7 +237,7 @@ function parseCount(text) {
 
 async function setFilters(page, filters) {
   const merged = Object.assign({
-    q: "", kind: "", agency: "", parent: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    q: "", kind: "", agency: "", parent: "", cat: "", fresh: "", award: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
   }, filters || {});
   await page.evaluate(`(() => {
     const values = ${JSON.stringify(merged)};
@@ -255,7 +255,7 @@ async function setFilters(page, filters) {
 // (performance.now() around the input event, same task, so paint is excluded).
 async function timeFilters(page, filters) {
   const merged = Object.assign({
-    q: "", kind: "", agency: "", parent: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    q: "", kind: "", agency: "", parent: "", cat: "", fresh: "", award: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
   }, filters || {});
   return page.evaluate(`(() => {
     const values = ${JSON.stringify(merged)};
@@ -364,7 +364,7 @@ async function runFull(page, expect, checks, obs) {
 
   // -- accessibility markup, metadata and fonts ------------------------------
   const markup = await page.evaluate(`(() => {
-    const ids = ["q","kind","agency","parent","cat","fresh","sort","dfrom","dto","vmin","vmax","prev","next"];
+    const ids = ["q","kind","agency","parent","cat","fresh","award","sort","dfrom","dto","vmin","vmax","prev","next"];
     const controls = ids.map((id) => {
       const el = document.getElementById(id);
       return {
@@ -403,7 +403,7 @@ async function runFull(page, expect, checks, obs) {
   const unnamed = markup.controls.filter((c) => !c.exists || (!(c.labels >= 1) && !c.ariaLabel && !c.text));
   checks.add("every control exists with an accessible name", unnamed.length === 0, JSON.stringify(unnamed));
   const named = markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel || c.text);
-  checks.equal("all 13 controls have an accessible name", named.length, 13);
+  checks.equal("all 14 controls have an accessible name", named.length, 14);
   checks.add("form controls are labelled with label[for] or aria-label",
     markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).length >= 10,
     markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).map((c) => c.id).join(","));
@@ -1026,10 +1026,195 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "award": the tender award-status filter (#award) and the 639 GeBIZ
+// "No award" tenders it hides / isolates
+// ---------------------------------------------------------------------------
+
+const READ_AWARD_STATE = `(() => {
+  const stat = (i) => Number(document.querySelectorAll("#stats .stat")[i].textContent.replace(/[^0-9]/g, ""));
+  const rows = Array.from(document.querySelectorAll("#rows tr"));
+  const val = (id) => document.getElementById(id).value;
+  return {
+    hash: location.hash,
+    award: val("award"),
+    kind: val("kind"),
+    matching: stat(0), datasets: stat(1), contracts: stat(2), tenders: stat(3), budget: stat(4),
+    rowCount: rows.length,
+    pinfo: document.getElementById("pinfo").textContent,
+    notes: rows.map((tr) => {
+      const sub = tr.querySelector("td.name .sub2");
+      return sub ? sub.textContent.trim().split(" · ").pop() : "";
+    }),
+  };
+})()`;
+
+// Every row of the filtered set, page by page: the observable equivalent of
+// state.rows (state lives in the page closure; the table is the only surface).
+async function collectAwardRows(page) {
+  let guard = 0;
+  while (!(await page.evaluate(`document.getElementById("prev").disabled`))) {
+    await page.evaluate(`document.getElementById("prev").click()`);
+    if (++guard > 300) throw new Error("prev loop did not terminate");
+  }
+  const rows = [];
+  guard = 0;
+  for (;;) {
+    rows.push(...await page.evaluate(
+      `Array.from(document.querySelectorAll("#rows tr")).map((tr) => ({
+        kind: tr.children[1] ? tr.children[1].textContent.trim() : "",
+        value: tr.children[5] ? tr.children[5].textContent.trim() : "",
+        note: (() => { const s = tr.querySelector("td.name .sub2"); return s ? s.textContent.trim().split(" · ").pop() : ""; })(),
+      }))`));
+    if (await page.evaluate(`document.getElementById("next").disabled`)) break;
+    await page.evaluate(`document.getElementById("next").click()`);
+    if (++guard > 300) throw new Error("next loop did not terminate");
+  }
+  return rows;
+}
+
+// Change #award through its own "input" listener (not #q), proving the select
+// is wired to apply() like every other filter.
+async function setAward(page, value) {
+  await page.evaluate(`(() => {
+    const el = document.getElementById("award");
+    el.value = ${JSON.stringify(value)};
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+}
+
+async function runAward(page, expect, checks, obs) {
+  const base = pageUrl(process.argv[3]);
+  await page.goto(base);
+
+  // -- default: the filter is off and nothing moves ---------------------------
+  const initial = await page.evaluate(READ_AWARD_STATE);
+  obs.initial = { matching: initial.matching, tenders: initial.tenders, pinfo: initial.pinfo };
+  checks.equal("default: award filter is off", initial.award, "");
+  checks.equal("default: total unchanged at 26,241", initial.matching, expect.defaultTotal);
+  checks.equal("default: tenders unchanged at 1,228", initial.tenders, expect.defaultTenders);
+  checks.equal("default: datasets untouched", initial.datasets, expect.meta.datasets);
+  checks.equal("default: pager is page 1 of the whole archive", initial.pinfo,
+    `Showing 1–100 of ${fmt(expect.defaultTotal)} · page 1 of ${fmt(expect.defaultPages)}`);
+  checks.equal("default: bare URL keeps no hash", initial.hash, "");
+
+  const options = await page.evaluate(
+    `Array.from(document.querySelectorAll("#award option")).map((o) => ({ value: o.value, text: o.textContent }))`);
+  obs.options = options;
+  checks.equal("award options: Any / Awarded only / No award only", options.map((o) => o.value),
+    ["", "awarded", "noaward"]);
+  checks.equal("award option labels", options.map((o) => o.text),
+    ["Any award status", "Awarded only", "No award only"]);
+
+  // -- "awarded": the 639 "No award" tenders are hidden -----------------------
+  await setAward(page, "awarded");
+  const awarded = await page.evaluate(READ_AWARD_STATE);
+  obs.awarded = { matching: awarded.matching, tenders: awarded.tenders, pinfo: awarded.pinfo, hash: awarded.hash };
+  checks.equal("awarded: select reflects the choice", awarded.award, "awarded");
+  checks.equal("awarded: total drops to 25,602", awarded.matching, expect.awardedTotal);
+  checks.equal("awarded: tenders drop to 589", awarded.tenders, expect.awardedTenders);
+  checks.equal("awarded: datasets untouched", awarded.datasets, expect.awardedByKind.dataset);
+  checks.equal("awarded: contract awards untouched", awarded.contracts, expect.awardedByKind.contract);
+  checks.equal("awarded: budget lines untouched", awarded.budget, expect.awardedByKind.budget);
+  checks.equal("awarded: pager text re-rendered", awarded.pinfo,
+    `Showing 1–100 of ${fmt(expect.awardedTotal)} · page 1 of ${fmt(expect.awardedPages)}`);
+  checks.equal("awarded: page 1 still renders 100 rows", awarded.rowCount, 100);
+  checks.add("awarded: no rendered row carries the No award note",
+    awarded.notes.every((note) => note !== "No award"), JSON.stringify(awarded.notes.slice(0, 5)));
+  checks.equal("awarded: hash carries award=awarded", awarded.hash, "#award=awarded");
+
+  // -- kind=tender + awarded: 589 rows, 521 with a monthly rent ---------------
+  await setFilters(page, { kind: "tender", award: "awarded" });
+  const tenders = await page.evaluate(READ_AWARD_STATE);
+  obs.awardedTenders = { matching: tenders.matching, hash: tenders.hash, pinfo: tenders.pinfo };
+  checks.equal("tender+awarded: 589 rows", tenders.matching, expect.awardedTenders);
+  checks.equal("tender+awarded: pager is page 1 of 6", tenders.pinfo,
+    `Showing 1–100 of ${fmt(expect.awardedTenders)} · page 1 of ${fmt(expect.awardedTenderPages)}`);
+  checks.equal("tender+awarded: hash keeps key order kind then award", tenders.hash,
+    "#kind=tender&award=awarded");
+  const walk = await collectAwardRows(page);
+  obs.awardedWalk = walk.length;
+  checks.equal("tender+awarded: paging walks all 589 rows (state.rows follows the filter)",
+    walk.length, expect.awardedTenders);
+  checks.add("tender+awarded: every walked row is a tender",
+    walk.every((r) => r.kind === "Tenders"), JSON.stringify([...new Set(walk.map((r) => r.kind))]));
+  checks.add("tender+awarded: no walked row is a No award tender",
+    walk.every((r) => r.note !== "No award"), JSON.stringify([...new Set(walk.map((r) => r.note))]));
+  checks.equal("tender+awarded: 521 rows carry a numeric value",
+    walk.filter((r) => r.value !== "—").length, expect.awardedTenderNumeric);
+  checks.equal("tender+awarded: 521 rows show the /mo rent marker",
+    walk.filter((r) => r.value.includes("/mo")).length, expect.awardedTenderNumeric);
+
+  // -- "noaward" only: 639 rows, all tenders, all with no value ---------------
+  await setFilters(page, { award: "noaward" });
+  const only = await page.evaluate(READ_AWARD_STATE);
+  obs.noaward = { matching: only.matching, hash: only.hash, pinfo: only.pinfo };
+  checks.equal("noaward only: 639 rows", only.matching, expect.noawardTotal);
+  checks.equal("noaward only: every row is a tender (no datasets, contracts or budget lines)",
+    [only.datasets, only.contracts, only.tenders, only.budget], [0, 0, expect.noawardTotal, 0]);
+  checks.equal("noaward only: pager is page 1 of 7", only.pinfo,
+    `Showing 1–100 of ${fmt(expect.noawardTotal)} · page 1 of ${fmt(expect.noawardPages)}`);
+  checks.equal("noaward only: hash carries award=noaward", only.hash, "#award=noaward");
+  const noWalk = await collectAwardRows(page);
+  checks.equal("noaward only: paging walks all 639 rows (state.rows follows the filter)",
+    noWalk.length, expect.noawardTotal);
+  checks.add("noaward only: every walked row note is No award",
+    noWalk.every((r) => r.note === "No award"), JSON.stringify([...new Set(noWalk.map((r) => r.note))]));
+  checks.equal("noaward only: every walked row has no value",
+    noWalk.filter((r) => r.value === "—").length, expect.noawardTotal);
+
+  // -- back to "Any award status": totals return and the hash key disappears --
+  await setAward(page, "");
+  const cleared = await page.evaluate(READ_AWARD_STATE);
+  checks.equal("cleared: select back to Any award status", cleared.award, "");
+  checks.equal("cleared: default total returns", cleared.matching, expect.defaultTotal);
+  checks.equal("cleared: default tenders return", cleared.tenders, expect.defaultTenders);
+  checks.equal("cleared: award is dropped from the hash", cleared.hash, "");
+
+  // -- deep link: the literal #award=noaward URL restores the view ------------
+  await page.navigate("about:blank");
+  await page.goto(base + "#award=noaward");
+  const literal = await page.evaluate(READ_AWARD_STATE);
+  checks.equal("literal #award=noaward: control restored", literal.award, "noaward");
+  checks.equal("literal #award=noaward: 639 rows", literal.matching, expect.noawardTotal);
+  checks.equal("literal #award=noaward: hash kept", literal.hash, "#award=noaward");
+
+  // -- reload keeps the award filter ------------------------------------------
+  await page.reload();
+  const reloaded = await page.evaluate(READ_AWARD_STATE);
+  checks.equal("reload: award control kept", reloaded.award, "noaward");
+  checks.equal("reload: row count kept", reloaded.matching, expect.noawardTotal);
+
+  // -- changing the filter on page 2 rewrites the hash in place (replaceState) -
+  await page.evaluate(`document.getElementById("next").click()`);
+  const paged = await page.evaluate(READ_AWARD_STATE);
+  checks.equal("paging: hash carries award then page", paged.hash, "#award=noaward&page=1");
+  const historyBefore = await page.evaluate(`history.length`);
+  await setAward(page, "awarded");
+  const changed = await page.evaluate(READ_AWARD_STATE);
+  checks.equal("change: hash replaced with award=awarded and page=1 dropped", changed.hash, "#award=awarded");
+  checks.equal("change: 25,602 rows on page 1", changed.matching, expect.awardedTotal);
+  checks.add("change: returns to page 1", changed.pinfo.indexOf("page 1 of ") !== -1, changed.pinfo);
+  checks.equal("change: history entry replaced, not added",
+    await page.evaluate(`history.length`), historyBefore);
+
+  // -- validation: an unknown award value is ignored --------------------------
+  await page.navigate("about:blank");
+  await page.goto(base + "#award=bogus&kind=nonsense");
+  const junk = await page.evaluate(READ_AWARD_STATE);
+  checks.equal("validation: unknown award value falls back to Any", junk.award, "");
+  checks.equal("validation: unknown award value leaves the default count",
+    junk.matching, expect.defaultTotal);
+
+  checks.add("no console errors or uncaught exceptions (award mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "award"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|award> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1055,6 +1240,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "award") {
+      await runAward(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }

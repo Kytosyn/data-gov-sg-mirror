@@ -358,7 +358,7 @@ class AccessibilityMarkupTests(unittest.TestCase):
 
     def test_every_form_control_has_a_label_for(self):
         control_ids = re.findall(r'<(?:input|select) id="([a-z]+)"', self.template)
-        self.assertEqual(control_ids, ["q", "kind", "agency", "parent", "cat", "fresh", "sort",
+        self.assertEqual(control_ids, ["q", "kind", "agency", "parent", "cat", "fresh", "award", "sort",
                                        "dfrom", "dto", "vmin", "vmax"])
         for cid in control_ids:
             self.assertRegex(self.template, r'<label class="kyt-label" for="%s">[^<]+</label>' % cid,
@@ -497,6 +497,59 @@ class FreshnessAndDescriptionTests(unittest.TestCase):
 
     def test_coverage_dates_are_still_rendered(self):
         self.assertIn("coverage ' + esc((r.covStart || \"?\").slice(0, 10))", self.template)
+
+
+class TenderAwardFilterTests(unittest.TestCase):
+    """The #award filter hides or isolates the 639 GeBIZ "No award" tenders."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.template = read(TEMPLATE)
+        cls.payload = helpers.extract_payload(read(INDEX))
+
+    def test_control_label_and_option_vocabulary(self):
+        block = re.search(r'<select id="award"[^>]*>(.*?)</select>', self.template, re.S).group(1)
+        options = re.findall(r'<option value="([a-z]*)">([^<]+)</option>', block)
+        self.assertEqual(options, [
+            ("", "Any award status"), ("awarded", "Awarded only"), ("noaward", "No award only"),
+        ])
+        self.assertIn('<label class="kyt-label" for="award">Tender award</label>', self.template)
+        # the hash vocabulary is the non-default option list, in order
+        states = re.search(r"var AWARD_STATES = \[([^\]]*)\];", self.template).group(1)
+        self.assertEqual(re.findall(r'"([^"]+)"', states), [value for value, _ in options if value])
+        # the select is built with static markup, so it is not in the innerHTML writes
+        self.assertEqual(len(re.findall(r"innerHTML\s*=", self.template)), 2)
+
+    def test_rule_is_keyed_on_the_row_note_and_touches_only_tenders(self):
+        rebuild = self.template.split("function rebuild() {", 1)[1].split('state.rows = out;', 1)[0]
+        self.assertIn('var noAward = r.kind === "tender" && r.note === "No award";', rebuild)
+        self.assertIn('if (f.award === "awarded" && noAward) continue;', rebuild)
+        self.assertIn('if (f.award === "noaward" && !noAward) continue;', rebuild)
+        self.assertIn('award: $("award").value', self.template)
+        # the control feeds apply() like every other filter (replaceState path)
+        self.assertRegex(self.template,
+                         r'\["q", "kind", "agency", "parent", "cat", "fresh", "award", [^\]]*\]\.forEach\(function \(id\)')
+
+    def test_payload_counts_behind_the_filter(self):
+        notes = self.payload["NOTE"]
+        kinds = self.payload["KINDS"]
+        rows = self.payload["R"]
+        self.assertIn("No award", notes)
+        self.assertEqual(kinds, ["dataset", "contract", "tender", "budget"])
+        tenders = [r for r in rows if kinds[r[0]] == "tender"]
+        self.assertEqual(len(tenders), 1228)
+        no_award = [r for r in tenders if notes[r[9]] == "No award"]
+        self.assertEqual(len(no_award), 639)
+        # a "No award" tender carries no value, no party and the SGD unit
+        self.assertTrue(all(r[5] is None for r in no_award))
+        self.assertTrue(all(not r[7] for r in no_award))
+        self.assertEqual({self.payload["UNITS"][r[6]] for r in no_award}, {"SGD"})
+        # every other row keeps its note: no contract row is ever dropped by #award
+        self.assertEqual(sum(1 for r in rows if kinds[r[0]] != "tender" and notes[r[9]] == "No award"), 0)
+        kept = [r for r in tenders if notes[r[9]] != "No award"]
+        self.assertEqual(len(kept), 589)
+        self.assertEqual({self.payload["UNITS"][r[6]] for r in kept}, {"SGD/month"})
+        self.assertEqual(sum(1 for r in kept if r[5] is not None), 521)
 
 
 if __name__ == "__main__":

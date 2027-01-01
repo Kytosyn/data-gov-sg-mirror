@@ -304,7 +304,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "edc1686a26402fb9e188364f015cca162bafa87b36ab0b944af04026efdd8ed3")
+                         "600e3c0ee4e80e03da12e05aa643095081f6d6991de89095b7235de699623630")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
