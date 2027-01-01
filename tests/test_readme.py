@@ -52,6 +52,23 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(n(quoted), len(self.cat) + len(self.records))
         (quoted2,) = self.find(r"✅ ([\d,]+) rows")
         self.assertEqual(n(quoted2), len(self.records))
+        (quoted3,) = self.find(r"### Contract, tender and budget rows \(([\d,]+)\)")
+        self.assertEqual(n(quoted3), len(self.records))
+
+    def test_sources_table_matches_manifest(self):
+        """The per-source table quotes every archived dataset with its record count."""
+        manifest = self.snap["manifest"]
+        self.assertIn("The five row-level datasets", self.prose)
+        for src in sources.SOURCES:
+            info = manifest["sources"][src["key"]]
+            row = re.search(
+                r"\| \[%s\]\(https://data\.gov\.sg/datasets/%s/view\) \| `%s` \| %s \| ([\d,]+) \|"
+                % (re.escape(src["title"]), re.escape(src["dataset_id"]),
+                   re.escape(src["dataset_id"]), re.escape(src["publisher"])), self.raw)
+            self.assertIsNotNone(row, src["key"])
+            self.assertEqual(n(row.group(1)), info["records"], src["key"])
+        self.assertIn("| [SLA Sale Sites](https://data.gov.sg/datasets/"
+                      "d_7a043a1e4dee8041cff62b2cdd152b03/view)", self.raw)
 
     def test_collection_table(self):
         (datasets, agency_count) = self.find(
@@ -63,13 +80,14 @@ class ReadmeTests(unittest.TestCase):
         (contracts,) = self.find(r"\| Contract awards \| ([\d,]+) \|", self.raw)
         self.assertEqual(n(contracts), 17825)
 
-        tenders, no_award, sla = self.find(
+        tenders, no_award, sla, sale = self.find(
             r"\| Tenders \| ([\d,]+) \| GeBIZ no-award rows \((\d+)\) \+ "
-            r"\[[^\]]+\]\([^)]+\) \((\d+)\) \|", self.raw)
-        self.assertEqual(n(tenders), 1228)
-        self.assertEqual(int(no_award) + int(sla), 1228)
+            r"\[[^\]]+\]\([^)]+\) \((\d+)\) \+ \[[^\]]+\]\([^)]+\) \((\d+)\) \|", self.raw)
+        self.assertEqual(n(tenders), 1269)
+        self.assertEqual(int(no_award) + int(sla) + int(sale), 1269)
         self.assertEqual(int(no_award), 639)
         self.assertEqual(int(sla), 589)
+        self.assertEqual(int(sale), 41)
 
         budget, exp, fis = self.find(
             r"\| Budget lines \| ([\d,]+) \| \[[^\]]+\]\([^)]+\) \(([\d,]+)\) \+ "
@@ -214,14 +232,29 @@ class ReadmeTests(unittest.TestCase):
             1 for r in self.records if r["kind"] == "tender" and r["category"] != build.SLA_CATEGORY))
 
         sla, sla_first, sla_last, numeric = self.find(
-            r"\*\*(\d+)\*\* SLA state-property tender results \((\d{4}) → (\d{4})\); "
+            r"\*\*(\d+)\*\* SLA state-property rental tender results \((\d{4}) → (\d{4})\); "
             r"(\d+) carry a numeric \*\*monthly\*\* rent")
-        sla_rows = [r for r in self.records if r["category"] == build.SLA_CATEGORY]
+        sla_rows = [r for r in self.records if r["category"] == build.SLA_CATEGORY
+                    and r["note"] != build.SALE_NOTE]
         self.assertEqual(int(sla), len(sla_rows))
         self.assertEqual(int(numeric), sum(1 for r in sla_rows if r["value"] is not None))
         dates = sorted(r["date"] for r in sla_rows)
         self.assertEqual(int(sla_first), int(dates[0][:4]))
         self.assertEqual(int(sla_last), int(dates[-1][:4]))
+
+        sale, sale_first, sale_last = self.find(
+            r"\*\*(\d+)\*\* SLA state land sale results \((\d{4}) → (\d{4})\)")
+        sale_rows = [r for r in self.records if r["note"] == build.SALE_NOTE]
+        self.assertEqual(int(sale), len(sale_rows))
+        sale_dates = sorted(r["date"] for r in sale_rows)
+        self.assertEqual(int(sale_first), int(sale_dates[0][:4]))
+        self.assertEqual(int(sale_last), int(sale_dates[-1][:4]))
+        (sale_total,) = self.find(r"S\$([\d.]+) M in total")
+        self.assertEqual(float(sale_total), round(sum(r["value"] for r in sale_rows) / 1e6, 1))
+        self.assertEqual(sorted(r["value"] for r in sale_rows)[0], 88899.2)
+        self.assertEqual(max(r["value"] for r in sale_rows), 172515000)
+        self.assertTrue(all(r["unit"] == "SGD" and r["party"] for r in sale_rows))
+        self.assertIn("the note reads `Sale of site`", self.prose)
 
         (budget, start_year, end_year) = self.find(
             r"\*\*([\d,]+) budget lines\*\*: Government Total Expenditure (\d{4})–(\d{4})")

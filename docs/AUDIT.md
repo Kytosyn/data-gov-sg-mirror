@@ -34,7 +34,7 @@ embedded `DATA` payload; the agency dropdown and the format tag class were built
 ## B. Snapshot 2027-01-01 (committed with this stage)
 
 `data/2027-01-01/` — `catalogue.json` (5,628 records, 4,034,188 bytes),
-`manifest.json`, and `sources/` (four CSVs, 4.65 MB).
+`manifest.json`, and `sources/` (five CSVs, 4.65 MB).
 
 | Metric | 2027-01-01 snapshot | (2026-11-06 for reference) |
 |---|---|---|
@@ -75,13 +75,14 @@ date and the refresh wave, so it must always be stated against a date.
 ## C. Sources beyond the catalogue: contracts, tenders, budgets
 
 The mandate asks for contracts, tenders and budgets, not only catalogue metadata.
-Four data.gov.sg datasets publish the actual **rows** for that: each is downloaded
+Five data.gov.sg datasets publish the actual **rows** for that: each is downloaded
 through the public download API and archived whole (`data/<snapshot>/sources/*.csv`).
 
 | Source key | data.gov.sg dataset | Publisher | Rows | Size | Coverage | Content |
 |---|---|---|---|---|---|---|
 | `gebiz_procurement` | Government Procurement via GeBIZ (`d_acde1106003906a75c3fa052592f2fcb`) | Ministry of Finance | 18,464 | 4.40 MB | 2021-04 → 2026-03 | All open government tenders since FY2021: tender no, description, agency, award date, award status, supplier, awarded amount (SGD) |
-| `sla_tender_results` | SLA Tender and Bidding Results Information (`d_2057d332317dd0d045e392fe4e9aca57`) | Singapore Land Authority | 589 | 139 KB | 2004 → 2025 | State property tender results: location, uses, mode, dates, successful bidder, monthly award rent (SGD) |
+| `sla_tender_results` | SLA Tender and Bidding Results Information (`d_2057d332317dd0d045e392fe4e9aca57`) | Singapore Land Authority | 589 | 139 KB | 2004 → 2025 | State property rental tender results: location, uses, mode, dates, successful bidder, monthly award rent (SGD) |
+| `sla_sale_sites` | SLA Sale Sites (`d_7a043a1e4dee8041cff62b2cdd152b03`) | Singapore Land Authority | 41 | 5.7 KB | 2002 → 2025 | State land sale results: location, type of development allowed, award date, successful tenderer, sale price (SGD); catalogue `lastUpdatedAt` 2026-06-29 |
 | `government_total_expenditure` | Government Total Expenditure (`d_00f95040967791729d51bd7cd6af2355`) | Ministry of Finance | 1,200 | 89 KB | FY1997 → FY2026 | Expenditure by financial year × sector × ministry × type (Operating/Development), S$ millions, % of GDP |
 | `government_fiscal_position` | Government Fiscal Position (`d_0f0800a6b2b4b391daffcd88b2cc97fd`) | Ministry of Finance | 360 | 24 KB | 1997 → 2026 | Revenue, expenditure and balance lines per year (Actual / Revised / Estimated), S$ millions, % of GDP |
 
@@ -100,7 +101,7 @@ GET <that url> -> CSV bytes (short-lived presigned URL)
   again after a 6 s pause. Retrying with 8 s × attempt backoff succeeded every
   time. `refresh.py` now pauses 10 s between downloads and backs off 8 s × attempt.
 * The listing endpoint showed no throttling: 563 pages in ~3 min 20 s, back to back.
-* `datastore/search` is **not** available for any of these four datasets (404):
+* `datastore/search` is **not** available for any of these five datasets (404):
   they are file datasets, so the CSV download is the only way to get the rows.
 
 ### Not covered (deliberately)
@@ -108,8 +109,8 @@ GET <that url> -> CSV bytes (short-lived presigned URL)
 GeBIZ's own tender portal (`gebiz.gov.sg`) and the Singapore Budget site
 (`singaporebudget.gov.sg`) publish HTML/PDF only — no public API — and scraping
 them needs a decision on terms and volume. They stay in the backlog for Eddy's call;
-the four data.gov.sg datasets already give row-level tenders, awards and budget
-lines under the Singapore Open Data Licence.
+the five data.gov.sg datasets already give row-level tenders, awards, land sales and
+budget lines under the Singapore Open Data Licence.
 
 ---
 
@@ -132,6 +133,21 @@ rows. Value is **monthly rent for the first term** (unit `SGD/month`), not a tot
 Dates appear in three shapes: `m/d/yyyy` (US order — proven: all 258 slash dates on
 `award_date` have the second component > 12), `d m yyyy` and `d m yy` (day first).
 `successful_bidder` is `na`/`NA` on 65 rows → normalised to empty.
+
+**SLA sale sites (41 rows).** `location`, `type_of_development_allowed`,
+`name_of_successful_tenderer_or_bidder` and `successful_tender_or_auction_price`
+are filled on every row (no blanks, no `na`); `remark` is `na` on 29 rows,
+`gross_floor_area` on 33 and `gross_plot_ratio` on 30. Dates are **`d/m/yyyy`
+(day first)** — the opposite of the sibling SLA tender results: 35 of the 41
+award dates have a first component > 12, and for all 30 rows that carry launch,
+closing and award dates the day-first reading is the only one that orders them
+launch ≤ closing ≤ award (month-first orders 0 of 30). The builder therefore
+uses the day-first parser, not the month-first one that would blank 35 rows.
+Sale prices are one-off SGD amounts (not rent): S$88,899.20 – S$172,515,000,
+S$463.2 M in total; 14 of the 41 sites are Lorong Chencharu parcels for an
+aquarium fish export centre (2010–2011). Published but not embedded: `date_of_launch`,
+`date_of_tender_closing_or_auction`, `site_area`, `gross_floor_area`,
+`gross_plot_ratio`, `remark` (see `ARCHITECTURE.md` §10).
 
 **Government Total Expenditure (1,200 rows).** 30 financial years (1997–2026) ×
 40 rows; Actual 1,120, Revised 40 (FY2025), Estimated 40 (FY2026); 4 sectors,
@@ -158,9 +174,9 @@ Relations`) for expenditure rows and the source's `category` (`Revenue`,
 `Expenditure`, `Balance`) for fiscal position rows.
 
 **Value units.** All values are stored in SGD: contract award total, SLA monthly
-rent (`SGD/month`), budget line in SGD (source is S$ millions × 1,000,000). Fiscal
-balance lines can be negative. Summing values across collections is meaningless and
-the page does not do it.
+rent (`SGD/month`), SLA sale price (`SGD`, one-off), budget line in SGD (source is
+S$ millions × 1,000,000). Fiscal balance lines can be negative. Summing values
+across collections is meaningless and the page does not do it.
 
 ---
 

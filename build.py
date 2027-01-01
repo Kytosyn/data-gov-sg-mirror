@@ -73,6 +73,9 @@ CATEGORY_RULES = [
 _CATEGORY_PATTERNS = [(name, re.compile(pattern, re.IGNORECASE)) for name, pattern in CATEGORY_RULES]
 OTHER_CATEGORY = "Others"
 SLA_CATEGORY = "State property"
+SALE_NOTE = "Sale of site"
+# Placeholder strings the SLA sources use for "no value".
+SLA_PLACEHOLDERS = {"", "na", "n.a.", "no award", "no bidders", "-"}
 
 
 def classify_procurement(text: str) -> str:
@@ -247,7 +250,7 @@ def normalise_sla(rows: list) -> list:
         if not date and re.fullmatch(r"\d{4}", year):
             date = f"{year}-01-01"
         bidder = (r.get("successful_bidder") or "").strip()
-        if bidder.lower() in {"na", "n.a.", "no award", "no bidders", "-"}:
+        if bidder.lower() in SLA_PLACEHOLDERS:
             bidder = ""
         out.append({
             "kind": "tender",
@@ -260,6 +263,47 @@ def normalise_sla(rows: list) -> list:
             "party": bidder,
             "ref": "",
             "note": (r.get("mode_of_allocation") or "").strip(),
+        })
+    return out
+
+
+def normalise_sla_sale_sites(rows: list) -> list:
+    """SLA Sale Sites: state land sold by tender or auction, one row per site.
+
+    Kind ``tender``, category ``State property``, unit ``SGD`` (a one-off sale
+    price, not the sibling dataset's monthly rent) and note ``Sale of site``.
+
+    Dates here are **d/m/yyyy (day first)**, unlike the sibling SLA tender
+    results (month first): in the 2027-01-01 snapshot 35 of the 41 award dates
+    have a first component > 12, and for all 30 rows that carry launch, closing
+    and award dates the day-first reading is the only one that orders them
+    launch <= closing <= award (0 of 30 the other way). ``parse_sla_date`` would
+    blank 35 rows, so this source goes through the existing day-first parser.
+
+    Published columns left unmapped on purpose: ``date_of_launch``,
+    ``date_of_tender_closing_or_auction``, ``site_area``, ``gross_floor_area``,
+    ``gross_plot_ratio`` and ``remark`` (see docs/ARCHITECTURE.md §5 and §10).
+    """
+    out = []
+    for r in rows:
+        location = (r.get("location") or "").strip()
+        development = (r.get("type_of_development_allowed") or "").strip()
+        if development.lower() in SLA_PLACEHOLDERS:
+            development = ""
+        tenderer = (r.get("name_of_successful_tenderer_or_bidder") or "").strip()
+        if tenderer.lower() in SLA_PLACEHOLDERS:
+            tenderer = ""
+        out.append({
+            "kind": "tender",
+            "title": f"{location} — {development}" if development else location,
+            "agency": sources.BY_KEY["sla_sale_sites"]["publisher"],
+            "category": SLA_CATEGORY,
+            "date": parse_dmy(r.get("date_of_award") or ""),
+            "value": _number(r.get("successful_tender_or_auction_price") or ""),
+            "unit": "SGD",
+            "party": tenderer,
+            "ref": "",
+            "note": SALE_NOTE,
         })
     return out
 
@@ -314,6 +358,7 @@ def normalise_records(snapshot_dir: str) -> list:
     records = []
     records += normalise_gebiz(_read_csv(snapshot_dir, "gebiz_procurement"))
     records += normalise_sla(_read_csv(snapshot_dir, "sla_tender_results"))
+    records += normalise_sla_sale_sites(_read_csv(snapshot_dir, "sla_sale_sites"))
     records += normalise_expenditure(_read_csv(snapshot_dir, "government_total_expenditure"))
     records += normalise_fiscal(_read_csv(snapshot_dir, "government_fiscal_position"))
     records.sort(key=lambda r: (KINDS.index(r["kind"]), r["date"], r["ref"], r["title"], r["value"] or 0))

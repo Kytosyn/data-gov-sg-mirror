@@ -42,6 +42,11 @@ SOURCE_FIELDS = {
         "tendered_uses", "tenure", "closing_date", "award_date", "awarded_usage",
         "award_value_per_month_for_the_first_term_tenancy", "successful_bidder",
     ],
+    "sla_sale_sites": [
+        "date_of_launch", "date_of_tender_closing_or_auction", "date_of_award", "location",
+        "type_of_development_allowed", "site_area", "gross_floor_area", "gross_plot_ratio",
+        "name_of_successful_tenderer_or_bidder", "successful_tender_or_auction_price", "remark",
+    ],
     "government_total_expenditure": [
         "financial_year", "actual_revised_estimated", "sector", "ministry", "type",
         "amount_in_millions", "percent_of_gdp",
@@ -202,6 +207,14 @@ def make_hostile_snapshot(base_dir: str) -> str:
             {"year": "2004", "property_location": "<x>loc</x>", "mode_of_allocation": "<b>mode</b>",
              "tendered_uses": HOSTILE_NAME, "award_date": "5/18/2004",
              "award_value_per_month_for_the_first_term_tenancy": "1000", "successful_bidder": "<i>bidder</i>"},
+        ],
+        "sla_sale_sites": [
+            {"date_of_launch": "na", "date_of_tender_closing_or_auction": "na",
+             "date_of_award": "12/1/2011", "location": HOSTILE_NAME,
+             "type_of_development_allowed": "<b>type</b>", "site_area": "1",
+             "gross_floor_area": "na", "gross_plot_ratio": "na",
+             "name_of_successful_tenderer_or_bidder": "<i>tenderer</i>",
+             "successful_tender_or_auction_price": "1234", "remark": "na"},
         ],
         "government_total_expenditure": [
             {"financial_year": "2025", "actual_revised_estimated": "Actual", "sector": "<svg onload=window.__xss=7>",
@@ -424,8 +437,8 @@ def full_ui_expectations() -> dict:
     assert by_name["search_cctv"]["total"] == by_name["search_cctv_upper"]["total"]
     assert by_name["kind_contract"]["total"] == 17825
     assert by_name["kind_contract"]["total"] == meta["byKind"]["contract"]
-    assert by_name["state_property_asc"]["total"] == 589
-    assert by_name["state_property_asc"]["numeric"] == 521
+    assert by_name["state_property_asc"]["total"] == 630   # 589 SLA rentals + 41 SLA sale sites
+    assert by_name["state_property_asc"]["numeric"] == 562  # 521 monthly rents + 41 sale prices
     # Description search is real: the term only appears in dataset descriptions.
     assert by_name["search_description_glossary"]["total"] == 9
     assert by_name["search_description_glossary"]["total"] == \
@@ -462,6 +475,66 @@ def full_ui_expectations() -> dict:
             "description": shown, "descriptionFull": description,
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
+    }
+
+
+# ---------------------------------------------------------------------------
+# SLA Sale Sites rows: expectation object for the "saleland" UI mode
+# ---------------------------------------------------------------------------
+
+
+def saleland_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs saleland``.
+
+    Pins the sale-site rows the way a user meets them: State property tenders =
+    589 rental results + 41 land sales; the SLA agency filter alone adds the 4
+    GeBIZ no-award tenders SLA also issued (SLA000ETT…); and the 2011 Lorong
+    Chencharu Land Parcel 10 sale (S$289,000, Sunbeam Aquarium, note "Sale of
+    site").
+    """
+    payload = snapshot()["payload"]
+    total = len(payload["D"]) + len(payload["R"])
+
+    state_property = expected_filter(kind="tender", cat=build.SLA_CATEGORY)
+    assert state_property["total"] == 630, state_property["total"]
+    assert sum(1 for r in state_property["rows"] if r["note"] == build.SALE_NOTE) == 41
+
+    sla = expected_filter(kind="tender", agency="Singapore Land Authority")
+    gebiz_sla = [r for r in sla["rows"] if r["cat"] != build.SLA_CATEGORY]
+    assert len(gebiz_sla) == 4 and all(r["note"] == "No award" for r in gebiz_sla), gebiz_sla
+    assert sla["total"] == 634, sla["total"]
+
+    lorong = expected_filter(q="Lorong Chencharu")
+    sales = [r for r in lorong["rows"]
+             if r["note"] == build.SALE_NOTE
+             and r["title"].startswith("Lorong Chencharu Land Parcel 10 ")]
+    assert len(sales) == 1, sales
+    sale = sales[0]
+    assert sale["title"] == "Lorong Chencharu Land Parcel 10 — Aquarium Fish Export Centre", sale["title"]
+    assert sale["party"] == "Sunbeam Aquarium (Pte) Ltd", sale["party"]
+    assert sale["value"] == 289000, sale["value"]
+    assert sale["kind"] == "tender" and sale["unit"] == "SGD" and sale["ref"] == ""
+
+    lorong_sla = expected_filter(q="Lorong Chencharu", kind="tender",
+                                 cat=build.SLA_CATEGORY)
+    # 14 land sale sites + 2 state property rentals at 81 Lorong Chencharu
+    assert lorong_sla["total"] == 16, lorong_sla["total"]
+    assert sum(1 for r in lorong_sla["rows"] if r["note"] == build.SALE_NOTE) == 14
+    lorong_sla_agency = expected_filter(q="Lorong Chencharu", kind="tender",
+                                        agency="Singapore Land Authority")
+    assert lorong_sla_agency["total"] == 16, lorong_sla_agency["total"]
+
+    return {
+        "meta": payload["META"],
+        "initialMatching": total,
+        "statePropertyTenders": state_property["total"],
+        "slaTenders": sla["total"],
+        "lorongTotal": lorong["total"],
+        "lorongSlaTenders": lorong_sla["total"],
+        "saleTitle": sale["title"],
+        "saleParty": sale["party"],
+        "saleValue": "S$289,000",
+        "note": build.SALE_NOTE,
     }
 
 

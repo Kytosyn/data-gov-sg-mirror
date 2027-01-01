@@ -23,6 +23,7 @@ Datasets archived in this snapshot
 |---|---|---|---|---|
 | Government Procurement via GeBIZ | `d_acde1106003906a75c3fa052592f2fcb` | Ministry of Finance | `data/2027-01-01/sources/gebiz_procurement.csv` | 18,464 |
 | SLA Tender and Bidding Results Information | `d_2057d332317dd0d045e392fe4e9aca57` | Singapore Land Authority | `data/2027-01-01/sources/sla_tender_results.csv` | 589 |
+| SLA Sale Sites | `d_7a043a1e4dee8041cff62b2cdd152b03` | Singapore Land Authority | `data/2027-01-01/sources/sla_sale_sites.csv` | 41 |
 | Government Total Expenditure | `d_00f95040967791729d51bd7cd6af2355` | Ministry of Finance | `data/2027-01-01/sources/government_total_expenditure.csv` | 1,200 |
 | Government Fiscal Position | `d_0f0800a6b2b4b391daffcd88b2cc97fd` | Ministry of Finance | `data/2027-01-01/sources/government_fiscal_position.csv` | 360 |
 
@@ -36,9 +37,11 @@ Derived data
 The explorer derives some fields from the archived datasets: the procurement
 `category` is a keyword classification of the free-text tender description
 (`build.py::CATEGORY_RULES`), `age` is the number of days between a dataset's
-last update and the snapshot date, and dates and values are normalised as
-described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Derived fields are
-not published by the Government of Singapore.
+last update and the snapshot date, the `note` and `unit` of each record
+(`SGD` / `SGD/month`, e.g. `Sale of site` for state land sales) are set by the
+builder, and dates and values are normalised as described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Derived fields are not published by
+the Government of Singapore.
 
 Independence
 ------------

@@ -38,6 +38,15 @@
       "title": "Government Total Expenditure",
       "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_00f95040967791729d51bd7cd6af2355/initiate-download"
     },
+    "sla_sale_sites": {
+      "datasetId": "d_7a043a1e4dee8041cff62b2cdd152b03",
+      "file": "sources/sla_sale_sites.csv",
+      "publisher": "Singapore Land Authority",
+      "records": 41,
+      "sha256": "fb7b7ce59aa1ef84794023d9d6c3c9065e947d700287202410dff27a4679e818",
+      "title": "SLA Sale Sites",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_7a043a1e4dee8041cff62b2cdd152b03/initiate-download"
+    },
     "sla_tender_results": {
       "datasetId": "d_2057d332317dd0d045e392fe4e9aca57",
       "file": "sources/sla_tender_results.csv",

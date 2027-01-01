@@ -76,6 +76,13 @@ class HeadlessBrowserTests(unittest.TestCase):
         self.assert_ui_ok(result)
         self.assertGreaterEqual(len(result["checks"]), 45)
 
+    def test_sla_sale_sites_in_headless_chromium(self):
+        """SLA Sale Sites rows: 630 SLA tenders, the Lorong Chencharu sale, note text."""
+        expect = helpers.saleland_ui_expectations()
+        result = self.run_ui("saleland", helpers.INDEX_PATH, expect)
+        self.assert_ui_ok(result)
+        self.assertGreaterEqual(len(result["checks"]), 10)
+
     def test_hostile_strings_are_escaped_in_the_browser(self):
         base = tempfile.mkdtemp(prefix="sg-gov-hostile-", dir=self.tmp)
         snap = helpers.make_hostile_snapshot(base)
@@ -93,7 +100,7 @@ class HeadlessBrowserTests(unittest.TestCase):
             "hostileFormat": helpers.HOSTILE_FORMAT,
             "datasetId": "d_evil0001",
         }
-        self.assertEqual(expect["total"], 8)
+        self.assertEqual(expect["total"], 9)
         result = self.run_ui("fixture", html_path, expect)
         self.assert_ui_ok(result)
 

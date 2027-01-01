@@ -79,7 +79,8 @@ filed under `data/<snapshot>/sources/`:
 | Key | Dataset (publisher) | data.gov.sg id | Archived file | Rows (2027-01-01) | What a row is |
 |---|---|---|---|---|---|
 | `gebiz_procurement` | Government Procurement via GeBIZ (Ministry of Finance) | `d_acde1106003906a75c3fa052592f2fcb` | `sources/gebiz_procurement.csv` | 18,464 | open government tender: agency, description, award date, award status, supplier, awarded amount (SGD) |
-| `sla_tender_results` | SLA Tender and Bidding Results Information (Singapore Land Authority) | `d_2057d332317dd0d045e392fe4e9aca57` | `sources/sla_tender_results.csv` | 589 | state property tender result: location, uses, mode, dates, successful bidder, monthly rent |
+| `sla_tender_results` | SLA Tender and Bidding Results Information (Singapore Land Authority) | `d_2057d332317dd0d045e392fe4e9aca57` | `sources/sla_tender_results.csv` | 589 | state property rental tender result: location, uses, mode, dates, successful bidder, monthly rent |
+| `sla_sale_sites` | SLA Sale Sites (Singapore Land Authority) | `d_7a043a1e4dee8041cff62b2cdd152b03` | `sources/sla_sale_sites.csv` | 41 | state land sale result: location, type of development allowed, award date, successful tenderer, sale price (SGD) |
 | `government_total_expenditure` | Government Total Expenditure (Ministry of Finance) | `d_00f95040967791729d51bd7cd6af2355` | `sources/government_total_expenditure.csv` | 1,200 | expenditure by FY × sector × ministry × type (Operating / Development), S$ millions |
 | `government_fiscal_position` | Government Fiscal Position (Ministry of Finance) | `d_0f0800a6b2b4b391daffcd88b2cc97fd` | `sources/government_fiscal_position.csv` | 360 | revenue, expenditure and balance lines per year (Actual / Revised / Estimated), S$ millions |
 
@@ -101,7 +102,7 @@ file datasets, so the CSV download is the only way to get the rows.
 Not covered, deliberately: GeBIZ's own portal (`gebiz.gov.sg`) and the
 Singapore Budget site (`singaporebudget.gov.sg`) publish HTML/PDF with no public
 API — scraping them is a separate decision. Dataset file *contents* (the other
-5,624 catalogue entries) are not downloaded either.
+5,623 catalogue entries) are not downloaded either.
 
 ### 2.3 Source CSV columns (verbatim)
 
@@ -109,6 +110,7 @@ API — scraping them is a separate decision. Dataset file *contents* (the other
 |---|---|
 | `gebiz_procurement` | `tender_no`, `tender_description`, `agency`, `award_date`, `tender_detail_status`, `supplier_name`, `awarded_amt` |
 | `sla_tender_results` | `year`, `property_location`, `mode_of_allocation`, `land_area`, `gross_floor_area`, `tendered_uses`, `tenure`, `closing_date`, `award_date`, `awarded_usage`, `award_value_per_month_for_the_first_term_tenancy`, `successful_bidder` |
+| `sla_sale_sites` | `date_of_launch`, `date_of_tender_closing_or_auction`, `date_of_award`, `location`, `type_of_development_allowed`, `site_area`, `gross_floor_area`, `gross_plot_ratio`, `name_of_successful_tenderer_or_bidder`, `successful_tender_or_auction_price`, `remark` |
 | `government_total_expenditure` | `financial_year`, `actual_revised_estimated`, `sector`, `ministry`, `type`, `amount_in_millions`, `percent_of_gdp` |
 | `government_fiscal_position` | `year_of_balance`, `actual_revised_estimated`, `category`, `item`, `amount_in_millions`, `percent_of_GDP` |
 
@@ -123,6 +125,7 @@ data/<YYYY-MM-DD>/                 the snapshot date, Asia/Singapore
 └── sources/
     ├── gebiz_procurement.csv              18,464 rows
     ├── sla_tender_results.csv                589 rows
+    ├── sla_sale_sites.csv                     41 rows
     ├── government_total_expenditure.csv    1,200 rows
     └── government_fiscal_position.csv        360 rows
 ```
@@ -186,7 +189,7 @@ if the committed `index.html` differs from a fresh build.
 
 Steps:
 
-1. **Read** `catalogue.json`, `manifest.json` and the four CSVs (UTF-8, BOM
+1. **Read** `catalogue.json`, `manifest.json` and the five CSVs (UTF-8, BOM
    tolerated).
 2. **Normalise** into one row shape per record:
    - Datasets: `id` (`datasetId`), `name`, `agency` (`managedByAgencyName`,
@@ -201,11 +204,25 @@ Steps:
      `tender_detail_status == "Awarded to No Suppliers"` becomes a **tender**
      with no value and note `No award`, every other row a **contract** with the
      awarded amount (SGD) and supplier; `category` is the keyword classifier.
-   - SLA rows: award date in any of the three published shapes — `m/d/yyyy`
-     (month first), `d m yyyy`, `d m yy` — falling back to `closing_date`, then
-     `year-01-01`; value is the **monthly** rent (`SGD/month`) when numeric, else
-     blank; category `State property`; `successful_bidder` values like `na` /
-     `No Award` become an empty party.
+   - SLA tender results: award date in any of the three published shapes —
+     `m/d/yyyy` (month first), `d m yyyy`, `d m yy` — falling back to
+     `closing_date`, then `year-01-01`; value is the **monthly** rent
+     (`SGD/month`) when numeric, else blank; category `State property`;
+     `successful_bidder` values like `na` / `No Award` become an empty party.
+   - SLA sale sites: title `"<location> — <type_of_development_allowed>"` (the
+     `location` alone when the type is blank/`na`); kind `tender`; category
+     `State property`; agency `Singapore Land Authority`; date = `date_of_award`
+     through the **day-first** parser (`d/m/yyyy` — proven: 35 of the 41 award
+     dates have a day > 12 and all 30 rows that carry launch, closing and award
+     dates order correctly only day-first, so `parse_sla_date`'s month-first
+     reading would blank 35 rows); value =
+     `successful_tender_or_auction_price` through `_number` (blank for `na`);
+     unit `SGD` — a one-off **sale price**, not the sibling dataset's
+     `SGD/month`; party = `name_of_successful_tenderer_or_bidder` (blank for
+     `na`); `ref` empty; note `Sale of site`.
+     Published but **not mapped** (kept verbatim in the archive, see §10):
+     `date_of_launch`, `date_of_tender_closing_or_auction`, `site_area`,
+     `gross_floor_area`, `gross_plot_ratio`, `remark`.
    - Expenditure rows: title `"<ministry>: <type> expenditure, FY<year> (<basis>)"`,
      date `<FY>-04-01` (Singapore's financial year starts 1 April), category =
      source `sector`, value = S$ millions × 1,000,000.
@@ -249,7 +266,7 @@ are fixed, so the same snapshot directory always produces the same
 ~1.7 MB gzipped): the payload and the stylesheet are inline and the UI is
 vanilla JavaScript in the page.
 
-- **Rows**: 26,241 in total — 5,628 datasets plus 20,613 contract, tender and
+- **Rows**: 26,282 in total — 5,628 datasets plus 20,654 contract, tender and
   budget records.
 - **Search** (`q`): every whitespace-separated term must match (case-insensitive
   substring) anywhere in `title`, `agency`, `category`, `party`, `ref`, `note`,
@@ -319,7 +336,7 @@ vanilla JavaScript in the page.
   explains the page needs JavaScript; `theme-color` `#0c0f12`, an inline
   `data:` URI SVG favicon and Open Graph tags live in the head.
 - **Search speed**: filter + sort + the 100-row render run synchronously in one
-  task; measured in headless Chromium over all 26,241 rows, the slowest case
+  task; measured in headless Chromium over all 26,282 rows, the slowest case
   (agency sort) is ~53 ms and a typical search is 7–13 ms.
 - **Escaping**: option lists are built with `textContent`; the format tag picks
   its badge modifier from a fixed `FMT_BADGE` lookup and renders the text with
@@ -358,6 +375,25 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   pushState, validation, docs) and the `hash` mode of
   `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
   URLs, Next, reload on page 2, Back/Forward, clamping).
+
+### 6.3 SLA Sale Sites rows in the explorer
+
+State land sales are ordinary `tender` rows with category `State property`,
+agency `Singapore Land Authority`, unit `SGD` and the note `Sale of site`, so
+they need no new UI: they appear in the `Tenders` collection, in the `State
+property` category filter (589 rental results + 41 sale results = 630) and in a
+search for the site (`q=Lorong Chencharu` finds 14 sale sites among 21 rows).
+
+- `kind=tender` + agency `Singapore Land Authority` returns **634** rows: the 630
+  `State property` rows plus 4 GeBIZ no-award tenders that SLA also published
+  (`SLA000ETT…`, category `Others` / `Consultancy & professional` / `IT &
+  digital`, note `No award`).
+- A sale row's subline reads `<successful tenderer> · Sale of site` and its
+  value renders as a plain `S$` amount (no `/mo` suffix, which only
+  `SGD/month` rows get).
+- **Pinned by**: the `saleland` mode of `tests/ui_browser_check.mjs` (real
+  Chromium) plus `tests/test_snapshots.py::RecordTests::test_sla_sale_sites` and
+  `tests/test_build.py::NormaliseSlaSaleSitesTests`.
 
 ---
 
@@ -422,11 +458,12 @@ paid add-ons):
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
   Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
   to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on
-  push). `verify_deploy.py --local` and `verify_deploy.py --url
-  https://data-gov-sg-mirror.vercel.app` both pass 15/15 (see the README
-  Deploy section and `docs/ROADMAP.md` G5). There is no Vercel credential on
-  this host; CLI deploys would need a link/token, Git pushes deploy by
-  integration.
+  push). `verify_deploy.py --local` passes 16/16 on this tree (15 checks plus
+  one per archive file, so the fifth source adds a check), and
+  `verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` passed 15/15
+  against the production build at commit `d5584f9` (see the README Deploy
+  section and `docs/ROADMAP.md` G5). There is no Vercel credential on this
+  host; CLI deploys would need a link/token, Git pushes deploy by integration.
 
 Commands: `python3 verify_deploy.py --local`; the live check is
 `python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app`; the
@@ -436,7 +473,7 @@ suite is `python3 -m unittest discover -s tests -t .`.
 
 ## 10. Known limits
 
-- The catalogue archive is **metadata**, not dataset contents: only the four
+- The catalogue archive is **metadata**, not dataset contents: only the five
   public-money datasets are archived row by row.
 - The page is 7.5 MB uncompressed (≈1.7 MB gzipped): the whole catalogue
   including every dataset description and the embedded font subset lives in one
@@ -450,7 +487,15 @@ suite is `python3 -m unittest discover -s tests -t .`.
   quality findings); where a source leaves a date missing or unparseable the
   row keeps an empty date and drops out of date-filtered views.
 - Values are not comparable across collections: contract awards are totals,
-  SLA figures are monthly rent (`SGD/month`), budget lines are S$ millions
-  scaled to SGD, and fiscal balance lines can be negative.
+  SLA rental figures are monthly rent (`SGD/month`), SLA sale prices are
+  one-off `SGD` amounts, budget lines are S$ millions scaled to SGD, and fiscal
+  balance lines can be negative.
+- **Columns published but not embedded** (SLA Sale Sites only): `date_of_launch`,
+  `date_of_tender_closing_or_auction`, `site_area`, `gross_floor_area`,
+  `gross_plot_ratio` and `remark` are in `sla_sale_sites.csv` verbatim but left
+  out of the `R` row shape — it carries one date (the award, the outcome date),
+  one SGD value and one party, and has no area, ratio or free-text column; a
+  parcel-measurement or remark column would be a new shape for 41 rows. The CSV
+  is the archive of record for them.
 - See [`AUDIT.md`](AUDIT.md) for the data-quality evidence and
   [`ROADMAP.md`](ROADMAP.md) for what is planned.

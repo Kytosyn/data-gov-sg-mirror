@@ -992,10 +992,88 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "saleland": SLA Sale Sites rows — state land sales as tenders
+//
+//   kind=tender & agency="Singapore Land Authority"  ->  589 rentals + 41 sales
+//   q="Lorong Chencharu"  ->  the 2011 Lorong Chencharu Land Parcel 10 sale
+//   (title "<location> — <type>", value S$289,000, party Sunbeam Aquarium,
+//   subline note "Sale of site")
+// ---------------------------------------------------------------------------
+
+const READ_SALELAND = `(() => {
+  const stats = Array.from(document.querySelectorAll("#stats .stat")).map((el) => el.textContent.trim());
+  const rows = Array.from(document.querySelectorAll("#rows tr"));
+  const sublines = Array.from(document.querySelectorAll("#rows td.name .sub2")).map((el) => el.textContent.trim());
+  const values = Array.from(document.querySelectorAll("#rows td.val")).map((el) => el.textContent.trim());
+  return {
+    matching: Number(stats[0].replace(/[^0-9]/g, "")),
+    stats,
+    rowCount: rows.length,
+    pinfo: document.getElementById("pinfo").textContent,
+    rowsText: document.getElementById("rows").textContent,
+    sublines,
+    values,
+  };
+})()`;
+
+async function runSaleland(page, expect, checks, obs) {
+  await page.goto(pageUrl(process.argv[3]));
+  const initial = await page.evaluate(READ_STATE);
+  checks.equal("saleland: unfiltered matching count", parseCount(initial.stats[0]), expect.initialMatching);
+
+  // 1. tenders at SLA: 589 rental results + 41 land sales (+ 4 GeBIZ no-award tenders SLA issued)
+  await setFilters(page, { kind: "tender", agency: "Singapore Land Authority" });
+  const sla = await page.evaluate(READ_SALELAND);
+  obs.sla = { matching: sla.matching, pinfo: sla.pinfo };
+  checks.equal("saleland: kind=tender & agency=Singapore Land Authority rows", sla.matching, expect.slaTenders);
+  checks.equal("saleland: tender rows counted for that agency", sla.rowCount,
+    Math.min(100, expect.slaTenders));
+  checks.add("saleland: pager states the tender total",
+    sla.pinfo === `Showing 1–100 of ${fmt(expect.slaTenders)} · page 1 of ${fmt(Math.ceil(expect.slaTenders / 100))}`,
+    sla.pinfo);
+  checks.add("saleland: the first SLA tender page carries a sale-site row",
+    sla.sublines.some((s) => s.endsWith(" · " + expect.note)), sla.sublines.slice(0, 3).join(" | "));
+
+  // 1b. the State property category is exactly 589 rentals + 41 land sales
+  await setFilters(page, { kind: "tender", cat: "State property" });
+  const sp = await page.evaluate(READ_SALELAND);
+  obs.stateProperty = { matching: sp.matching, pinfo: sp.pinfo };
+  checks.equal("saleland: kind=tender & cat=State property rows", sp.matching, expect.statePropertyTenders);
+  checks.add("saleland: State property pager totals 630",
+    sp.pinfo === `Showing 1–100 of ${fmt(expect.statePropertyTenders)} · page 1 of ${fmt(Math.ceil(expect.statePropertyTenders / 100))}`,
+    sp.pinfo);
+
+  // 2. search for the Lorong Chencharu site (all collections)
+  await setFilters(page, { q: "Lorong Chencharu" });
+  const lorong = await page.evaluate(READ_SALELAND);
+  obs.lorong = { matching: lorong.matching, sublines: lorong.sublines.slice(0, 6) };
+  checks.equal("saleland: search 'Lorong Chencharu' rows", lorong.matching, expect.lorongTotal);
+  checks.add("saleland: sale row title rendered", lorong.rowsText.includes(expect.saleTitle), "");
+  checks.add("saleland: sale row value renders S$289,000",
+    lorong.values.includes(expect.saleValue), lorong.values.slice(0, 8).join(" | "));
+  checks.add("saleland: sale row party rendered", lorong.rowsText.includes(expect.saleParty), "");
+  const saleSub = lorong.sublines.find((s) => s.indexOf(expect.saleParty) !== -1) || "";
+  checks.add("saleland: sale row subline note reads Sale of site",
+    saleSub === `${expect.saleParty} · ${expect.note}`, saleSub);
+
+  // 3. the same row inside the State property tender view
+  await setFilters(page, { q: "Lorong Chencharu", kind: "tender", cat: "State property" });
+  const filtered = await page.evaluate(READ_SALELAND);
+  obs.filtered = { matching: filtered.matching };
+  checks.equal("saleland: State property tenders matching Lorong Chencharu", filtered.matching, expect.lorongSlaTenders);
+  checks.add("saleland: filtered view keeps the sale row value",
+    filtered.values.includes(expect.saleValue), filtered.values.join(" | "));
+
+  await setFilters(page, {});
+  checks.add("no console errors or uncaught exceptions (saleland mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "saleland"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|saleland> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1099,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "saleland") {
+      await runSaleland(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }
