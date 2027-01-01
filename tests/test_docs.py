@@ -213,6 +213,52 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
         self.assertEqual(documented, record_keys)
 
 
+class DataCoverageDocTests(unittest.TestCase):
+    """README and ARCHITECTURE state the real coverage spans and GeBIZ coverageEnd."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.readme = read("README.md")
+        cls.readme_flat = collapse(cls.readme)
+        cls.arch = read("docs", "ARCHITECTURE.md")
+        cls.arch_flat = collapse(cls.arch)
+        cls.meta = helpers.snapshot()["payload"]["META"]
+        cls.cov = cls.meta["coverage"]
+
+    def test_readme_and_architecture_name_every_coverage_span(self):
+        spans = [
+            (self.cov["contract"]["min"], self.cov["contract"]["max"]),
+            (self.cov["tender"]["sources"]["gebiz"]["max"],),
+            (self.cov["tender"]["sources"]["sla"]["max"],),
+            (self.cov["budget"]["min"], self.cov["budget"]["max"]),
+            (self.cov["datasets"]["minUpdated"], self.cov["datasets"]["maxUpdated"]),
+        ]
+        for name, doc in (("README.md", self.readme_flat), ("docs/ARCHITECTURE.md", self.arch_flat)):
+            for span in spans:
+                for value in span:
+                    self.assertIn(value, doc, "%s: %s" % (name, value))
+            for phrase in ("coverageEnd", "2026-03-31", "276 days", "META.coverage", "Data coverage"):
+                self.assertIn(phrase, doc, "%s: %s" % (name, phrase))
+            self.assertIn("source lag", doc, name)
+
+    def test_readme_documents_the_coverage_spans_and_meta_shape(self):
+        for value in ("2021-04-01", "2026-03-31", "2021-04-06", "2026-03-18", "2004-05-18",
+                      "2025-12-18", "1997-04-01", "2026-04-01", "1997-01-01", "2026-01-01",
+                      "2011-03-18", "2027-01-01"):
+            self.assertIn(value, self.readme_flat, value)
+        for key in ("`META.coverage`", "`coverage`", "`contract`", "`tender`", "`budget`",
+                    "`datasets`", "`minUpdated`", "`maxUpdated`", "`tender.sources`"):
+            self.assertIn(key, self.readme, key)
+        self.assertIn("Data coverage against the snapshot date", self.readme)
+
+    def test_architecture_documents_the_derived_coverage(self):
+        self.assertIn("compute_coverage", self.arch)
+        self.assertIn("META.coverage", self.arch)
+        self.assertIn("Data coverage line", self.arch_flat)
+        self.assertIn("no dates or day counts are hard-coded", self.arch_flat)
+        self.assertIn("coverageStart", self.arch)
+
+
 class InternalLinkTests(unittest.TestCase):
     DOCS = ["README.md", "NOTICE", "docs/ARCHITECTURE.md", "docs/AUDIT.md", "docs/ROADMAP.md"]
 

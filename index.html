@@ -777,6 +777,10 @@ body { margin: 0; }
 .sgd-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kyt-space-2); }
 .sgd-fresh__label { color: var(--kyt-text-muted); }
 
+.sgd-cover { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--kyt-space-2); margin-top: var(--kyt-space-2); }
+.sgd-cover__label { color: var(--kyt-text-muted); }
+.sgd-cover__text { color: var(--kyt-text-secondary); font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line); }
+
 .sgd-controls {
   display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--kyt-space-2) var(--kyt-space-3);
@@ -872,6 +876,7 @@ body { margin: 0; }
       </div>
       <div class="sgd-fresh" id="freshness" role="group" aria-label="Dataset freshness at the snapshot date"></div>
     </div>
+    <div class="sgd-cover" id="coverage" role="group" aria-label="Data coverage of each collection at the snapshot date"></div>
     <p class="sgd-sub">5,628 datasets · 17,825 contract awards · 1,228 tenders · 1,560 budget lines · snapshot 2027-01-01 · source <a href="https://data.gov.sg">data.gov.sg</a> under the <a href="https://data.gov.sg/open-data-licence">Singapore Open Data Licence</a></p>
     <div class="sgd-controls">
       <div class="sgd-field sgd-field--search">
@@ -960,7 +965,7 @@ body { margin: 0; }
   </div>
 </footer>
 <script>
-const META = {"agencies":150,"byKind":{"budget":1560,"contract":17825,"dataset":5628,"tender":1228},"catalogueSha256":"2062ed8813e57b3280edec3d85ac506c07f61b04eb21d52247fb2847d97fc8f6","categories":22,"datasets":5628,"licence":"Singapore Open Data Licence version 1.0","licenceUrl":"https://data.gov.sg/open-data-licence","records":20613,"snapshot":"2027-01-01","sources":[{"datasetId":"d_acde1106003906a75c3fa052592f2fcb","key":"gebiz_procurement","pageUrl":"https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view","publisher":"Ministry of Finance","records":18464,"title":"Government Procurement via GeBIZ"},{"datasetId":"d_2057d332317dd0d045e392fe4e9aca57","key":"sla_tender_results","pageUrl":"https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view","publisher":"Singapore Land Authority","records":589,"title":"SLA Tender and Bidding Results Information"},{"datasetId":"d_00f95040967791729d51bd7cd6af2355","key":"government_total_expenditure","pageUrl":"https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view","publisher":"Ministry of Finance","records":1200,"title":"Government Total Expenditure"},{"datasetId":"d_0f0800a6b2b4b391daffcd88b2cc97fd","key":"government_fiscal_position","pageUrl":"https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view","publisher":"Ministry of Finance","records":360,"title":"Government Fiscal Position"}]};
+const META = {"agencies":150,"byKind":{"budget":1560,"contract":17825,"dataset":5628,"tender":1228},"catalogueSha256":"2062ed8813e57b3280edec3d85ac506c07f61b04eb21d52247fb2847d97fc8f6","categories":22,"coverage":{"budget":{"max":"2026-04-01","min":"1997-01-01","rows":1560},"contract":{"max":"2026-03-31","min":"2021-04-01","rows":17825},"datasets":{"maxUpdated":"2027-01-01","minUpdated":"2011-03-18","rows":5628},"tender":{"max":"2026-03-18","min":"2004-05-18","rows":1228,"sources":{"gebiz":{"max":"2026-03-18","min":"2021-04-06","rows":639},"sla":{"max":"2025-12-18","min":"2004-05-18","rows":589}}}},"datasets":5628,"licence":"Singapore Open Data Licence version 1.0","licenceUrl":"https://data.gov.sg/open-data-licence","records":20613,"snapshot":"2027-01-01","sources":[{"datasetId":"d_acde1106003906a75c3fa052592f2fcb","key":"gebiz_procurement","pageUrl":"https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view","publisher":"Ministry of Finance","records":18464,"title":"Government Procurement via GeBIZ"},{"datasetId":"d_2057d332317dd0d045e392fe4e9aca57","key":"sla_tender_results","pageUrl":"https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view","publisher":"Singapore Land Authority","records":589,"title":"SLA Tender and Bidding Results Information"},{"datasetId":"d_00f95040967791729d51bd7cd6af2355","key":"government_total_expenditure","pageUrl":"https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view","publisher":"Ministry of Finance","records":1200,"title":"Government Total Expenditure"},{"datasetId":"d_0f0800a6b2b4b391daffcd88b2cc97fd","key":"government_fiscal_position","pageUrl":"https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view","publisher":"Ministry of Finance","records":360,"title":"Government Fiscal Position"}]};
 const AG = ["Accounting And Corporate Regulatory Authority","Accounting and Corporate Regulatory Authority","Agency For Science, Technology and Research","Agency for Science, Technology and Research","Anglo-Chinese School (Independent)","Assumption Pathway School","Attorney-General's Chambers","Auditor-General's Office","Board of Architects","Building and Construction Authority","Central Narcotics Bureau","Central Provident Fund Board","Civil Aviation Authority of Singapore","Civil Service College","Communicable Diseases Agency","Competition and Consumer Commission of Singapore","Competition and Consumer Commission of Singapore (CCCS)","Council For Estate Agencies","Council for Estate Agencies","Defence Science and Technology Agency","Early Childhood Development Agency","Economic Development Board","Elections Department","Energy Market Authority","Energy Market Authority of Singapore","Enterprise Singapore","Gambling Regulatory Authority of Singapore (GRA)","Government Technology Agency","Government Technology Agency  (GovTech)","Health Promotion Board","Health Sciences Authority","Home Team Science and Technology Agency","Hotels Licensing Board","Housing & Development Board","Housing and Development Board","Hwa Chong Institution","ISEAS - Yusof Ishak Institute","Immigration and Checkpoints Authority","Info-communications Media Development Authority","Info-communications Media Development Authority - MDA","Inland Revenue Authority of Singapore","Institute of Technical Education","Intellectual Property Office of Singapore","Istana","JTC Corporation","Judiciary, State Courts","Judiciary-State Courts","Judiciary-Supreme Court","Jurong Town Corporation","Land Transport Authority","Majlis Ugama Islam Singapura","Maritime and Port Authority of Singapore","Methodist Girls' School (Secondary)","Ministry of Culture, Community and Youth","Ministry of Culture, Community and Youth - Ministry Headquarter","Ministry of Culture, Community and Youth - National Youth Council","Ministry of Defence","Ministry of Digital Development and Information","Ministry of Education","Ministry of Education - Schools","Ministry of Finance","Ministry of Finance - Singapore Customs","Ministry of Finance - Vital","Ministry of Finance-Accountant-General's Department","Ministry of Finance-Ministry Headquarter","Ministry of Foreign Affairs","Ministry of Health","Ministry of Health-Ministry Headquarter","Ministry of Home Affairs","Ministry of Home Affairs - Ministry Headquarter 1","Ministry of Home Affairs-Ministry Headquarter","Ministry of Law","Ministry of Law-Ministry Headquarter","Ministry of Manpower","Ministry of Manpower - Foreign Manpower Management Division","Ministry of Manpower - Occupational Safety & Health Division","Ministry of Manpower - Work Pass Division","Ministry of Manpower-Information Systems & Technology Department","Ministry of Manpower-Ministry Headquarter","Ministry of National Development-Ministry Headquarter","Ministry of Social and Family Development","Ministry of Social and Family Development - Ministry Headquarter","Ministry of Sustainability and the Environment","Ministry of Trade & Industry-Department of Statistics","Ministry of Trade & Industry-Ministry Headquarter","Ministry of Transport","Ministry of Transport - Ministry Headquarter","Monetary Authority of Singapore","Nanyang Polytechnic","National Arts Council","National Council of Social Service","National Environment Agency","National Environment Agency - ENV19","National Heritage Board","National Library Board","National Parks Board","National Research Foundation","National University of Singapore","Ngee Ann Polytechnic","Northlight School","Open Government Products","PUB, Singapore's national water agency","Parliament","People's Association","Personal Data Protection Commission","Precision Health Research, Singapore","Prime Minister's Office - National Research Foundation","Prime Minister's Office - National Security Co-ordination Secretariat","Prime Minister's Office - Public Sector Science & Technology Policy & Plans Office","Prime Minister's Office - Smart Nation and Digital Government Office","Prime Minister's Office - Strategy Group","Prime Minister's Office-Corrupt Practices Investigation Bureau","Prime Minister's Office-Elections Department","Prime Minister's Office-Ministry Headquarter","Prime Minister's Office-Public Service Division","Productivity Fund Administration Board","Professional Engineers Board","Professional Engineers Board, Singapore","Public Service Division","Public Transport Council","Public Utilities Board","Raffles Girls' School (Secondary)","Republic Polytechnic","School of Science and Technology, Singapore","Science Centre Board","Sentosa Development Corporation","Singapore Chinese Girls' School","Singapore Civil Defence Force","Singapore Customs","Singapore Department of Statistics","Singapore Examinations and Assessment Board","Singapore Food Agency","Singapore Labour Foundation","Singapore Land Authority","Singapore Medical Council","Singapore Nursing Board","Singapore Police Force","Singapore Polytechnic","Singapore Prison Service","Singapore Sports Council (Sport Singapore)","Singapore Sports Council (Sport Singapore) - SPC","Singapore Tourism Board","Skills and Workforce Development Agency","SkillsFuture Singapore","Sport Singapore","Temasek Polytechnic","Tote Board","Urban Redevelopment Authority","Workforce Singapore","Yellow Ribbon Singapore"];
 const CAT = ["API","Balance","CSV","Construction & works","Consultancy & professional","Economic Development","Expenditure","Facilities & estate","GEOJSON","Goods & equipment","Government Administration","Health & medical","IT & digital","Manpower & training","Others","PDF","Revenue","Security and External Relations","Social Development","State property","Transport & logistics","XLSX"];
 const NOTE = ["1997 Actual","1998 Actual","1999 Actual","2000 Actual","2001 Actual","2002 Actual","2003 Actual","2004 Actual","2005 Actual","2006 Actual","2007 Actual","2008 Actual","2009 Actual","2010 Actual","2011 Actual","2012 Actual","2013 Actual","2014 Actual","2015 Actual","2016 Actual","2017 Actual","2018 Actual","2019 Actual","2020 Actual","2021 Actual","2022 Actual","2023 Actual","2024 Actual","2025 Revised","2026 Estimated","Auction","Award by interface record","Awarded by Items","Awarded to Suppliers","E-bidding","FY1997 Actual","FY1998 Actual","FY1999 Actual","FY2000 Actual","FY2001 Actual","FY2002 Actual","FY2003 Actual","FY2004 Actual","FY2005 Actual","FY2006 Actual","FY2007 Actual","FY2008 Actual","FY2009 Actual","FY2010 Actual","FY2011 Actual","FY2012 Actual","FY2013 Actual","FY2014 Actual","FY2015 Actual","FY2016 Actual","FY2017 Actual","FY2018 Actual","FY2019 Actual","FY2020 Actual","FY2021 Actual","FY2022 Actual","FY2023 Actual","FY2024 Actual","FY2025 Revised","FY2026 Estimated","Limited Tender","No award","Rent Direct","Tender","Tender (Ideas Tender Scheme)"];
@@ -1070,6 +1075,48 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     chip.textContent = b.label + " · " + FRESH_COUNTS[b.key].toLocaleString();
     $("freshness").appendChild(chip);
   });
+  // Data coverage line: per-collection date spans computed at build time from
+  // the normalised rows (META.coverage). The snapshot date can be newer than
+  // the newest row of a collection (source lag, not an archive defect); the
+  // lag clause appears only when the newest contract award predates the
+  // snapshot by more than 90 days. Built with textContent only.
+  var COV = META.coverage || {};
+  function isoDays(fromIso, toIso) {
+    var a = String(fromIso || "").split("-"), b = String(toIso || "").split("-");
+    if (a.length !== 3 || b.length !== 3) return null;
+    var t0 = Date.UTC(Number(a[0]), Number(a[1]) - 1, Number(a[2]));
+    var t1 = Date.UTC(Number(b[0]), Number(b[1]) - 1, Number(b[2]));
+    if (!isFinite(t0) || !isFinite(t1)) return null;
+    return Math.round((t1 - t0) / 86400000);
+  }
+  function coverageText() {
+    var parts = [];
+    var c = COV.contract || {};
+    if (c.min && c.max) parts.push("contract awards " + c.min + " → " + c.max);
+    var t = COV.tender || {}, ts = t.sources || {};
+    if (ts.gebiz && ts.gebiz.max && ts.sla && ts.sla.max) {
+      parts.push("tenders to " + ts.gebiz.max + " (GeBIZ) / " + ts.sla.max + " (SLA)");
+    } else if (t.min && t.max) {
+      parts.push("tenders " + t.min + " → " + t.max);
+    }
+    var b = COV.budget || {};
+    if (b.min && b.max) parts.push("budget " + b.min.slice(0, 4) + " → " + b.max.slice(0, 4));
+    var d = COV.datasets || {};
+    if (d.minUpdated && d.maxUpdated) parts.push("datasets updated " + d.minUpdated + " → " + d.maxUpdated);
+    var lag = isoDays(c.max, META.snapshot);
+    if (c.max && lag != null && lag > 90) {
+      parts.push("newest contract award is " + lag + " days before this snapshot (source coverage ends " + c.max + ")");
+    }
+    return parts.join(" · ");
+  }
+  var coverLabel = document.createElement("span");
+  coverLabel.className = "kyt-eyebrow sgd-cover__label";
+  coverLabel.textContent = "Data coverage";
+  $("coverage").appendChild(coverLabel);
+  var coverLine = document.createElement("span");
+  coverLine.className = "sgd-cover__text";
+  coverLine.textContent = coverageText();
+  $("coverage").appendChild(coverLine);
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {

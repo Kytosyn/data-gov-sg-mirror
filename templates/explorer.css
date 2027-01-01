@@ -26,6 +26,10 @@ body { margin: 0; }
 .sgd-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kyt-space-2); }
 .sgd-fresh__label { color: var(--kyt-text-muted); }
 
+.sgd-cover { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--kyt-space-2); margin-top: var(--kyt-space-2); }
+.sgd-cover__label { color: var(--kyt-text-muted); }
+.sgd-cover__text { color: var(--kyt-text-secondary); font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line); }
+
 .sgd-controls {
   display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--kyt-space-2) var(--kyt-space-3);

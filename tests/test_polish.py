@@ -450,6 +450,53 @@ class EscapingHardeningTests(unittest.TestCase):
             self.assertIn(entity, self.template)
 
 
+class CoverageLineTests(unittest.TestCase):
+    """The header "Data coverage" line: spans come from META.coverage, never hard-coded."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.template = read(TEMPLATE)
+        cls.html = read(INDEX)
+        cls.payload = helpers.extract_payload(cls.html)
+        cls.product_css = read(PRODUCT_CSS)
+
+    def test_coverage_strings_are_not_hard_coded_in_the_template(self):
+        meta = self.payload["META"]
+        cov = meta["coverage"]
+        quoted = [
+            cov["contract"]["min"], cov["contract"]["max"],
+            cov["tender"]["sources"]["gebiz"]["max"], cov["tender"]["sources"]["sla"]["max"],
+            cov["budget"]["min"], cov["budget"]["max"],
+            cov["datasets"]["minUpdated"], cov["datasets"]["maxUpdated"],
+            meta["snapshot"], "276",
+        ]
+        for value in quoted:
+            self.assertNotIn(value, self.template, value)
+        # The line is assembled from the payload at runtime.
+        self.assertIn("var COV = META.coverage || {};", self.template)
+        self.assertIn("coverLine.textContent = coverageText();", self.template)
+
+    def test_coverage_line_is_a_labelled_region_next_to_the_freshness_strip(self):
+        self.assertIn('<div class="sgd-cover" id="coverage" role="group" '
+                      'aria-label="Data coverage of each collection at the snapshot date"></div>',
+                      self.template)
+        # the freshness strip stays its own labelled region, unchanged
+        self.assertIn('<div class="sgd-fresh" id="freshness" role="group" '
+                      'aria-label="Dataset freshness at the snapshot date"></div>', self.template)
+        self.assertIn('coverLabel.className = "kyt-eyebrow sgd-cover__label";', self.template)
+        self.assertIn('coverLabel.textContent = "Data coverage";', self.template)
+        self.assertIn('coverLine.className = "sgd-cover__text";', self.template)
+        self.assertIn('$("coverage").appendChild(coverLine);', self.template)
+        self.assertIn(".sgd-cover__text", self.product_css)
+        self.assertIn(".sgd-cover__label", self.product_css)
+
+    def test_lag_clause_is_conditional_on_the_contract_span(self):
+        self.assertIn("var lag = isoDays(c.max, META.snapshot);", self.template)
+        self.assertIn("if (c.max && lag != null && lag > 90)", self.template)
+        self.assertIn('" days before this snapshot (source coverage ends " + c.max + ")"', self.template)
+        self.assertIn('parts.join(" · ")', self.template)
+
+
 class FreshnessAndDescriptionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
