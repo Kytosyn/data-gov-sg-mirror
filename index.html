@@ -1133,7 +1133,17 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     return '<span class="tag t-fmt kyt-badge ' + badge + '">' + esc(r.cat) + "</span>";
   }
 
-  var state = { page: 0, rows: [] };
+  // ---- URL-hash state -----------------------------------------------------
+  // The current view (filters, sort, page) is mirrored into location.hash as
+  // URL-encoded key=value pairs, so a view can be shared, reloaded and walked
+  // with Back/Forward. Empty and default values are omitted: the default view
+  // has no hash at all. Contract: docs/ARCHITECTURE.md "Shareable links".
+  var HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
+  var SORTS = ["date-desc", "date-asc", "value-desc", "value-asc", "title-asc", "agency-asc"];
+  var DEFAULT_SORT = "date-desc";
+  var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
+
+  var state = { page: 0, rows: [], hash: null };
 
   function filters() {
     return {
@@ -1144,10 +1154,144 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
       fresh: $("fresh").value,
       dfrom: $("dfrom").value,
       dto: $("dto").value,
-      vmin: $("vmin").value === "" ? null : Number($("vmin").value),
-      vmax: $("vmax").value === "" ? null : Number($("vmax").value),
+      vmin: numOrNull($("vmin").value),
+      vmax: numOrNull($("vmax").value),
       sort: $("sort").value
     };
+  }
+
+  // A finite, non-negative number, or null. Non-numeric and out-of-range input
+  // is "unset", never NaN.
+  function numOrNull(raw) {
+    if (raw == null) return null;
+    var s = String(raw).trim();
+    if (s === "") return null;
+    var n = Number(s);
+    return isFinite(n) && n >= 0 ? n : null;
+  }
+
+  function numValue(id) {
+    var n = numOrNull($(id).value);
+    return n == null ? "" : String(n);
+  }
+
+  // Current view, straight from the form controls and the pager.
+  function viewState() {
+    return {
+      q: $("q").value.trim(),
+      kind: $("kind").value,
+      agency: $("agency").value,
+      cat: $("cat").value,
+      fresh: $("fresh").value,
+      dfrom: $("dfrom").value,
+      dto: $("dto").value,
+      vmin: numValue("vmin"),
+      vmax: numValue("vmax"),
+      sort: $("sort").value || DEFAULT_SORT,
+      page: state.page || 0
+    };
+  }
+
+  // View state -> hash fragment. Omit empty values, the default sort and page 0.
+  function encodeState(st) {
+    var parts = [];
+    HASH_KEYS.forEach(function (key) {
+      if (key === "sort") {
+        if (st.sort && st.sort !== DEFAULT_SORT) parts.push("sort=" + encodeURIComponent(st.sort));
+        return;
+      }
+      if (key === "page") {
+        var pg = Math.floor(Number(st.page));
+        if (isFinite(pg) && pg > 0) parts.push("page=" + encodeURIComponent(String(pg)));
+        return;
+      }
+      var v = st[key];
+      if (v == null) return;
+      v = String(v).trim();
+      if (v === "") return;
+      parts.push(key + "=" + encodeURIComponent(v));
+    });
+    return parts.join("&");
+  }
+
+  // Hash fragment -> validated view state. Unknown keys are ignored, an unknown
+  // sort falls back to date-desc, and non-numeric or out-of-range vmin, vmax and
+  // page are treated as unset (never NaN).
+  function decodeState(raw) {
+    var pair = {}, out = {};
+    var body = String(raw == null ? "" : raw).replace(/^#/, "");
+    if (!body) return out;
+    body.split("&").forEach(function (part) {
+      if (!part) return;
+      var eq = part.indexOf("=");
+      if (eq <= 0) return;                        // no key or no "=" separator
+      var key;
+      try { key = decodeURIComponent(part.slice(0, eq)); } catch (e) { return; }
+      if (HASH_KEYS.indexOf(key) === -1) return;  // unknown key: ignored
+      var val;
+      try { val = decodeURIComponent(part.slice(eq + 1)); }
+      catch (e) { val = part.slice(eq + 1); }     // malformed escape: raw text
+      pair[key] = val;                            // last occurrence wins
+    });
+    if (pair.q != null) out.q = pair.q.trim();
+    if (pair.kind != null && KINDS.indexOf(pair.kind) !== -1) out.kind = pair.kind;
+    if (pair.agency != null && AG.indexOf(pair.agency) !== -1) out.agency = pair.agency;
+    if (pair.cat != null && CAT.indexOf(pair.cat) !== -1) out.cat = pair.cat;
+    if (pair.fresh != null && FRESH_KEYS.indexOf(pair.fresh) !== -1) out.fresh = pair.fresh;
+    if (pair.dfrom != null && /^\d{4}-\d{2}-\d{2}$/.test(pair.dfrom)) out.dfrom = pair.dfrom;
+    if (pair.dto != null && /^\d{4}-\d{2}-\d{2}$/.test(pair.dto)) out.dto = pair.dto;
+    if (pair.vmin != null) { var lo = numOrNull(pair.vmin); if (lo != null) out.vmin = lo; }
+    if (pair.vmax != null) { var hi = numOrNull(pair.vmax); if (hi != null) out.vmax = hi; }
+    if (pair.sort != null) out.sort = SORTS.indexOf(pair.sort) !== -1 ? pair.sort : DEFAULT_SORT;
+    if (pair.page != null) {
+      var pg = Number(pair.page);
+      if (isFinite(pg) && pg >= 0 && Math.floor(pg) === pg) out.page = pg;
+    }
+    return out;
+  }
+
+  // Apply a hash fragment to the controls, rebuild the list and restore the page.
+  function applyHash(raw) {
+    var st = decodeState(raw);
+    $("q").value = st.q || "";
+    $("kind").value = st.kind || "";
+    $("agency").value = st.agency || "";
+    $("cat").value = st.cat || "";
+    $("fresh").value = st.fresh || "";
+    $("dfrom").value = st.dfrom || "";
+    $("dto").value = st.dto || "";
+    $("vmin").value = st.vmin != null ? String(st.vmin) : "";
+    $("vmax").value = st.vmax != null ? String(st.vmax) : "";
+    $("sort").value = st.sort || DEFAULT_SORT;
+    rebuild();
+    state.page = st.page || 0;
+    render();
+    state.hash = encodeState(viewState());
+  }
+
+  function currentUrl(hash) {
+    return location.pathname + location.search + (hash ? "#" + hash : "");
+  }
+
+  // Rewrite location.hash. "replace" (filters and sort) rewrites the current
+  // history entry so typing never piles up history; "push" (paging) adds one
+  // so Back walks the pages.
+  function writeHash(mode) {
+    var h = window.history;
+    if (!h || typeof h.replaceState !== "function" || typeof h.pushState !== "function") return;
+    var hash = encodeState(viewState());
+    var url = currentUrl(hash);
+    state.hash = hash;
+    if (url === location.pathname + location.search + location.hash) return;
+    if (mode === "push") h.pushState(null, "", url);
+    else h.replaceState(null, "", url);
+  }
+
+  // The URL changed from outside (typed hash, Back/Forward): follow it.
+  function syncFromHash() {
+    var raw = location.hash.replace(/^#/, "");
+    if (raw === state.hash) return;   // already showing this view
+    applyHash(raw);
   }
 
   function compare(a, b, sort) {
@@ -1163,7 +1307,8 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     }
   }
 
-  function apply() {
+  // Filter and sort the whole row set into state.rows (page untouched).
+  function rebuild() {
     var f = filters();
     var valActive = f.vmin != null || f.vmax != null;
     var out = [];
@@ -1188,8 +1333,15 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     }
     out.sort(function (a, b) { return compare(a, b, f.sort); });
     state.rows = out;
+  }
+
+  // A filter or sort change from the user: restart at the first page, render,
+  // and rewrite the hash in place (replaceState: no history spam while typing).
+  function apply() {
+    rebuild();
     state.page = 0;
     render();
+    writeHash("replace");
   }
 
   function render() {
@@ -1244,8 +1396,20 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
   ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
     $(id).addEventListener("input", apply);
   });
-  $("prev").addEventListener("click", function () { if (state.page > 0) { state.page -= 1; render(); } });
-  $("next").addEventListener("click", function () { state.page += 1; render(); });
+  // Paging adds a history entry (pushState) so Back walks the pages; the hash
+  // carries the page. render() clamps to the last page, so the next hash is
+  // always the clamped one.
+  $("prev").addEventListener("click", function () {
+    if (state.page > 0) { state.page -= 1; render(); writeHash("push"); }
+  });
+  $("next").addEventListener("click", function () {
+    if (state.page < Math.max(1, Math.ceil(state.rows.length / PAGE_SIZE)) - 1) {
+      state.page += 1; render(); writeHash("push");
+    }
+  });
+  // Back/Forward and hand-edited hashes: follow the URL.
+  window.addEventListener("hashchange", syncFromHash);
+  window.addEventListener("popstate", syncFromHash);
   // "/" jumps to the search box when focus is not already in a control.
   document.addEventListener("keydown", function (e) {
     if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1255,7 +1419,8 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     $("q").focus();
   });
 
-  apply();
+  // Restore the view the URL describes (no hash = the default view).
+  applyHash(location.hash);
 })();
 </script>
 </body>

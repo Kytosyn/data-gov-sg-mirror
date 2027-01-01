@@ -268,6 +268,11 @@ vanilla JavaScript in the page.
   compare precomputed lower-cased keys.
 - **Paging**: 100 rows per page, `Prev` / `Next` buttons with a "Showing X–Y of
   Z · page N of M" line; no row cutoff.
+- **Shareable links**: the view (filters, sort, page) is mirrored into
+  `location.hash` as URL-encoded `key=value` pairs joined with `&`, in the
+  order `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
+  `sort`, `page` — so a filtered view can be copied, shared and reloaded (see
+  §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
   `deprecated` badge; record rows show reference · party · note underneath),
@@ -321,6 +326,38 @@ vanilla JavaScript in the page.
   `esc()`; titles, agencies, categories, dates, coverage, descriptions, party,
   reference and note are escaped; `build.py` escapes the page title, subtitle,
   source list and snapshot date too.
+
+### 6.2 Shareable links: the URL hash contract
+
+The view lives in `location.hash` so a business-development user can send a
+colleague "LTA contract awards, value high→low, 2025 only" as one URL.
+
+- **Encoding**: URL-encoded `key=value` pairs joined with `&`, emitted in this
+  order: `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
+  `sort`, `page`. Values are `encodeURIComponent`-encoded, so an agency with
+  spaces becomes `agency=Land%20Transport%20Authority`.
+- **Omission**: empty values, the default sort (`sort=date-desc`) and page 0
+  (`page=0`) are left out, so the default view has no hash at all and the bare
+  URL stays clean. Clearing every filter returns to the bare URL.
+- **Writing**: a filter or sort change resets the page to 0 and rewrites the
+  current history entry with `history.replaceState` (no history spam while
+  typing). `Prev` / `Next` change the page and add one entry with
+  `history.pushState`, so the Back button walks the pages.
+- **Reading**: on load, on `hashchange` and on `popstate` the hash is parsed,
+  the form controls are set, the filtered list is rebuilt and the page
+  restored; the page number has no effect on the result set.
+- **Validation**: unknown keys are ignored; an unknown `sort` falls back to
+  `date-desc`; `kind`, `agency`, `cat` and `fresh` must be in the page's own
+  vocabulary (otherwise ignored); `dfrom` / `dto` must match `YYYY-MM-DD`;
+  non-numeric or negative `vmin`, `vmax` and `page` are treated as unset and
+  never produce `NaN`; a `page` past the last page clamps to the last page
+  (`render()` clamps `state.page` to `pages - 1`).
+- **Example**:
+  `index.html#q=lta&kind=contract&dfrom=2025-01-01&sort=value-desc&page=1`.
+- **Pinned by**: `tests/test_hash_state.py` (keys, omission, replaceState /
+  pushState, validation, docs) and the `hash` mode of
+  `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
+  URLs, Next, reload on page 2, Back/Forward, clamping).
 
 ---
 

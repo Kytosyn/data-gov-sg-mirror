@@ -69,6 +69,13 @@ class HeadlessBrowserTests(unittest.TestCase):
         self.assert_ui_ok(result)
         self.assertGreaterEqual(len(result["checks"]), 100)
 
+    def test_shareable_deep_links_sync_filters_sort_and_page_to_the_hash(self):
+        """URL hash state: typing, reload, literal URLs, paging, Back, validation."""
+        expect = helpers.hash_ui_expectations()
+        result = self.run_ui("hash", helpers.INDEX_PATH, expect)
+        self.assert_ui_ok(result)
+        self.assertGreaterEqual(len(result["checks"]), 45)
+
     def test_hostile_strings_are_escaped_in_the_browser(self):
         base = tempfile.mkdtemp(prefix="sg-gov-hostile-", dir=self.tmp)
         snap = helpers.make_hostile_snapshot(base)

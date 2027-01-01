@@ -36,6 +36,38 @@ newest, oldest, value high→low, value low→high, title, agency.
 
 ---
 
+## Shareable links
+
+The view — filters, sort and page — is mirrored into the URL hash, so a
+colleague opening a copied address sees exactly what you were looking at:
+
+```
+index.html#q=lta&kind=contract&dfrom=2025-01-01&sort=value-desc
+index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
+```
+
+- The hash (`location.hash`) is URL-encoded `key=value` pairs joined with `&`,
+  in this order: `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`,
+  `vmax`, `sort`, `page`.
+- Empty and default values are left out (empty `q`/`kind`, `sort=date-desc`,
+  `page=0`), so the default view has no hash at all and the bare URL stays
+  clean.
+- Typing in a filter or changing the sort rewrites the hash in place
+  (`history.replaceState`, so typing never piles up history entries) and starts
+  again at page 1. Prev/Next add one history entry (`history.pushState`), so
+  Back walks the pages; reload keeps the view.
+- Opening a hand-edited hash follows the same rules: unknown keys are ignored,
+  an unknown `sort` falls back to `date-desc`, a `kind`, `agency`, `cat` or
+  `fresh` outside the page's options is ignored, dates must be `YYYY-MM-DD`,
+  non-numeric or negative `vmin`/`vmax`/`page` are treated as unset (never
+  `NaN`), and a `page` past the last page clamps to the last page.
+- The full contract is in
+  [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#62-shareable-links-the-url-hash-contract)
+  and pinned by `tests/test_hash_state.py` plus the headless-browser `hash`
+  mode of `tests/ui_browser_check.mjs`.
+
+---
+
 ## What's better than data.gov.sg
 
 | Feature | data.gov.sg | This archive |
@@ -49,6 +81,7 @@ newest, oldest, value high→low, value low→high, title, agency.
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
+| Shareable deep links | — | ✅ filters, sort and page live in the URL hash |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
 
 ---
@@ -346,8 +379,15 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   WebSocket, no npm packages) and exercises search, every filter (including
   freshness), sorting, paging, the empty state, labels/ARIA, theme emulation,
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
-  format tag, description, records) that must render escaped. Skipped with a
-  clear message if Node or Chromium is not installed.
+  format tag, description, records) that must render escaped; its `hash` mode
+  covers the shareable-link contract (typing, reload, literal hash URLs, Next
+  and Back, validation). Skipped with a clear message if Node or Chromium is
+  not installed.
+- `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
+  order, omission of empty/default values (`sort=date-desc`, `page=0`),
+  `replaceState` on filter/sort input and `pushState` on paging,
+  `hashchange`/`popstate` restore, the validation rules and the README /
+  ARCHITECTURE documentation of all of it.
 - `tests/test_polish.py` — the stage-5 acceptance checks: design-system copies
   against the sha256 manifest, WOFF2-only fonts embedded as data URIs, zero
   colour literals in the product stylesheet, every `var(--kyt-*)` and `kyt-*`
