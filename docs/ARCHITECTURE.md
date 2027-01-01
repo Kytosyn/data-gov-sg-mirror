@@ -9,6 +9,10 @@ explorer can search, how the design system is embedded, what the API limits
 are, and how the site is deployed. Attribution and the licence are in
 [`../NOTICE`](../NOTICE) and [`../LICENSE`](../LICENSE).
 
+For business-development readers, [`PLAYBOOK.md`](PLAYBOOK.md) has five worked
+deep-link recipes over this snapshot with the row counts and totals they
+return.
+
 ---
 
 ## 1. Development and production are the same files

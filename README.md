@@ -5,6 +5,10 @@ data.gov.sg dataset catalogue plus row-level **contract awards, tenders and budg
 lines**. Built from the official public APIs under the **Singapore Open Data
 Licence**.
 
+For worked business-development examples — five questions, the deep link to
+each view and the rows the snapshot returns — see
+[`docs/PLAYBOOK.md`](docs/PLAYBOOK.md).
+
 **5,628 datasets · 17,825 contract awards · 1,228 tenders · 1,560 budget lines · snapshot 2027-01-01**
 
 ---
@@ -22,6 +26,9 @@ One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
 **description** — filter by collection, agency, category, dataset freshness,
 date range and SGD value, sort, and page through all of it.
+
+Worked examples with deep links and verified row counts:
+[`docs/PLAYBOOK.md`](docs/PLAYBOOK.md).
 
 | Collection | Records | Source (data.gov.sg dataset) | Publisher | What a row is |
 |---|---|---|---|---|
@@ -410,6 +417,11 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   link resolves; the README names the live deployment URL and documents
   `verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` as the
   post-deploy check.
+- `tests/test_playbook.py` — every figure in `docs/PLAYBOOK.md` (the five BD
+  recipes' row counts, totals, units, spans and spellings) is recomputed from
+  the snapshot, every deep-link hash key is in the explorer's `HASH_KEYS` list
+  and canonically URL-encoded, and the playbook is linked from this README
+  and listed in `docs/ARCHITECTURE.md`.
 - `tests/test_ci.py` — `.github/workflows/ci.yml` runs on push/PR to `master`,
   runs `build.py --check` then `pytest -q -rs`, requests read-only permissions,
   needs no secrets, and stays out of the Vercel upload set.
@@ -448,6 +460,8 @@ Chromium, and pytest's `-rs` summary prints the skip reason.
 - `verify_deploy.py` — deploy verification: the explorer page, its embedded
   counts and the archive, against a live URL (`--url`) or a locally served copy
   of the upload set (`--local`)
+- `docs/PLAYBOOK.md` — five BD research recipes: the question, the deep link,
+  and the row count and headline figure the snapshot returns
 - `docs/AUDIT.md` — audit of the mirror and of the available sources
 - `docs/ARCHITECTURE.md` — sources and endpoints, pipeline, snapshot layout,
   refresh cadence, API limits, search features, deploy notes

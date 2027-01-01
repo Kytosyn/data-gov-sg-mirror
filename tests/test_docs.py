@@ -214,7 +214,8 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
 
 
 class InternalLinkTests(unittest.TestCase):
-    DOCS = ["README.md", "NOTICE", "docs/ARCHITECTURE.md", "docs/AUDIT.md", "docs/ROADMAP.md"]
+    DOCS = ["README.md", "NOTICE", "docs/ARCHITECTURE.md", "docs/AUDIT.md", "docs/ROADMAP.md",
+            "docs/PLAYBOOK.md"]
 
     def test_relative_links_resolve(self):
         for rel in self.DOCS:
@@ -249,7 +250,7 @@ class ReleaseDocsTests(unittest.TestCase):
 
     def test_docs_files_exist_and_are_linked_from_readme(self):
         readme = read("README.md")
-        for name in ("LICENSE", "NOTICE", "docs/ARCHITECTURE.md"):
+        for name in ("LICENSE", "NOTICE", "docs/ARCHITECTURE.md", "docs/PLAYBOOK.md"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, *name.split("/"))), name)
             self.assertIn("[`%s`](%s)" % (name, name), readme, name)
 
