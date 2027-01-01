@@ -84,6 +84,111 @@ def classify_procurement(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Procurement agency roll-up ("parent agency").
+#
+# GeBIZ publishes the agency as one free-text string that mixes a parent body
+# with its own sub-units: "Ministry of Finance - Vital",
+# "Ministry of Finance-Ministry Headquarter", "Ministry of Finance - Singapore
+# Customs", "Judiciary-State Courts", "Prime Minister's Office-Elections
+# Department", ... A flat Agency dropdown therefore hides the ministry-level
+# question ("what does the Ministry of Finance buy?").
+#
+# Every GeBIZ procurement row receives a derived `parent` agency. The mapping
+# is explicit and deterministic:
+#
+#   1. AGENCY_PARENT_MAP is the documented table of the 35 sub-unit strings in
+#      the 2027-01-01 snapshot and the parent each one rolls up to. It is the
+#      single source of truth for the strings actually present in the data.
+#   2. The rule "<Parent> - <Sub-unit>" / "<Parent>-<Sub-unit>" covers any
+#      other string whose head (before the first " - " or "-") is one of the
+#      canonical parent agencies in PARENT_AGENCIES.
+#   3. Every other string stands alone: `parent` is the raw string itself
+#      (e.g. "Attorney-General's Chambers", "ISEAS - Yusof Ishak Institute" —
+#      the latter is a single institution name, not a sub-unit, and "Anglo-
+#      Chinese School (Independent)" has a hyphen inside its name).
+#
+# The raw agency string is never rewritten: `agency` keeps the published value
+# (trimmed) and the explorer shows it under the parent in the row subline.
+# The catalogue's 74 `managedByAgencyName` values are untouched, and datasets /
+# SLA tenders / MOF budget lines carry no parent.
+PARENT_AGENCIES = (
+    "Info-communications Media Development Authority",
+    "Judiciary",
+    "Ministry of Culture, Community and Youth",
+    "Ministry of Education",
+    "Ministry of Finance",
+    "Ministry of Health",
+    "Ministry of Home Affairs",
+    "Ministry of Law",
+    "Ministry of Manpower",
+    "Ministry of National Development",
+    "Ministry of Social and Family Development",
+    "Ministry of Trade & Industry",
+    "Ministry of Transport",
+    "National Environment Agency",
+    "Prime Minister's Office",
+    "Singapore Sports Council (Sport Singapore)",
+)
+
+AGENCY_PARENT_MAP = {
+    "Info-communications Media Development Authority - MDA": "Info-communications Media Development Authority",
+    "Judiciary-State Courts": "Judiciary",
+    "Judiciary-Supreme Court": "Judiciary",
+    "Ministry of Culture, Community and Youth - Ministry Headquarter": "Ministry of Culture, Community and Youth",
+    "Ministry of Culture, Community and Youth - National Youth Council": "Ministry of Culture, Community and Youth",
+    "Ministry of Education - Schools": "Ministry of Education",
+    "Ministry of Finance - Singapore Customs": "Ministry of Finance",
+    "Ministry of Finance - Vital": "Ministry of Finance",
+    "Ministry of Finance-Accountant-General's Department": "Ministry of Finance",
+    "Ministry of Finance-Ministry Headquarter": "Ministry of Finance",
+    "Ministry of Health-Ministry Headquarter": "Ministry of Health",
+    "Ministry of Home Affairs - Ministry Headquarter 1": "Ministry of Home Affairs",
+    "Ministry of Home Affairs-Ministry Headquarter": "Ministry of Home Affairs",
+    "Ministry of Law-Ministry Headquarter": "Ministry of Law",
+    "Ministry of Manpower - Foreign Manpower Management Division": "Ministry of Manpower",
+    "Ministry of Manpower - Occupational Safety & Health Division": "Ministry of Manpower",
+    "Ministry of Manpower - Work Pass Division": "Ministry of Manpower",
+    "Ministry of Manpower-Information Systems & Technology Department": "Ministry of Manpower",
+    "Ministry of Manpower-Ministry Headquarter": "Ministry of Manpower",
+    "Ministry of National Development-Ministry Headquarter": "Ministry of National Development",
+    "Ministry of Social and Family Development - Ministry Headquarter": "Ministry of Social and Family Development",
+    "Ministry of Trade & Industry-Department of Statistics": "Ministry of Trade & Industry",
+    "Ministry of Trade & Industry-Ministry Headquarter": "Ministry of Trade & Industry",
+    "Ministry of Transport - Ministry Headquarter": "Ministry of Transport",
+    "National Environment Agency - ENV19": "National Environment Agency",
+    "Prime Minister's Office - National Research Foundation": "Prime Minister's Office",
+    "Prime Minister's Office - National Security Co-ordination Secretariat": "Prime Minister's Office",
+    "Prime Minister's Office - Public Sector Science & Technology Policy & Plans Office": "Prime Minister's Office",
+    "Prime Minister's Office - Smart Nation and Digital Government Office": "Prime Minister's Office",
+    "Prime Minister's Office - Strategy Group": "Prime Minister's Office",
+    "Prime Minister's Office-Corrupt Practices Investigation Bureau": "Prime Minister's Office",
+    "Prime Minister's Office-Elections Department": "Prime Minister's Office",
+    "Prime Minister's Office-Ministry Headquarter": "Prime Minister's Office",
+    "Prime Minister's Office-Public Service Division": "Prime Minister's Office",
+    "Singapore Sports Council (Sport Singapore) - SPC": "Singapore Sports Council (Sport Singapore)",
+}
+
+
+def parent_agency(raw: str) -> str:
+    """Roll a GeBIZ agency string up to its parent agency (see above).
+
+    Trims first; the explicit table wins, then the "<Parent> - <Sub-unit>" /
+    "<Parent>-<Sub-unit>" rule for a head in PARENT_AGENCIES, else the raw
+    string stands alone as its own parent.
+    """
+    name = (raw or "").strip()
+    if not name:
+        return ""
+    if name in AGENCY_PARENT_MAP:
+        return AGENCY_PARENT_MAP[name]
+    for sep in (" - ", "-"):
+        head, found, _tail = name.partition(sep)
+        if found and head.strip() in PARENT_AGENCIES:
+            return head.strip()
+    return name
+
+
+# ---------------------------------------------------------------------------
 # Snapshot discovery and date parsing helpers
 
 
@@ -221,10 +326,14 @@ def normalise_gebiz(rows: list) -> list:
         description = (r.get("tender_description") or "").strip()
         status = (r.get("tender_detail_status") or "").strip()
         awarded = status != "Awarded to No Suppliers"
+        # Leading/trailing whitespace (including the trailing TAB on 40
+        # "Anglo-Chinese School (Independent)\t" rows) is trimmed here, so the
+        # dropdown label and payload never carry invisible whitespace.
+        agency = (r.get("agency") or "").strip()
         out.append({
             "kind": "contract" if awarded else "tender",
             "title": description,
-            "agency": (r.get("agency") or "").strip(),
+            "agency": agency,
             "category": classify_procurement(description),
             "date": parse_dmy(r.get("award_date") or ""),
             "value": _number(r.get("awarded_amt")) if awarded else None,
@@ -232,6 +341,7 @@ def normalise_gebiz(rows: list) -> list:
             "party": (r.get("supplier_name") or "").strip() if awarded else "",
             "ref": (r.get("tender_no") or "").strip(),
             "note": status if awarded else "No award",
+            "parent": parent_agency(agency),
         })
     return out
 
@@ -260,6 +370,7 @@ def normalise_sla(rows: list) -> list:
             "party": bidder,
             "ref": "",
             "note": (r.get("mode_of_allocation") or "").strip(),
+            "parent": "",
         })
     return out
 
@@ -283,6 +394,7 @@ def normalise_expenditure(rows: list) -> list:
             "party": "",
             "ref": "",
             "note": f"FY{fy} {basis}".strip(),
+            "parent": "",
         })
     return out
 
@@ -306,6 +418,7 @@ def normalise_fiscal(rows: list) -> list:
             "party": "",
             "ref": "",
             "note": f"{year} {basis}".strip(),
+            "parent": "",
         })
     return out
 
@@ -328,9 +441,11 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
     agencies = sorted({d["agency"] for d in datasets} | {r["agency"] for r in records})
     categories = sorted({d["category"] for d in datasets} | {r["category"] for r in records})
     notes = sorted({r["note"] for r in records})
+    parents = sorted({(r.get("parent") or "") for r in records} - {""})
     agency_idx = {a: i for i, a in enumerate(agencies)}
     category_idx = {c: i for i, c in enumerate(categories)}
     note_idx = {n: i for i, n in enumerate(notes)}
+    parent_idx = {p: i for i, p in enumerate(parents)}
     kind_idx = {k: i for i, k in enumerate(KINDS)}
     unit_idx = {u: i for i, u in enumerate(UNITS)}
 
@@ -340,10 +455,13 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
          d["updated"], d["age"], d["covStart"], d["covEnd"], d["deprecated"], d["description"]]
         for d in datasets
     ]
-    # record row: [kind, title, agency, category, date, value, unit, party, ref, note]
+    # record row: [kind, title, agency, category, date, value, unit, party, ref, note, parent]
+    # parent is an index into PARENTS, or -1 when the row has no parent agency
+    # (catalogue datasets, SLA tenders and MOF budget lines).
     record_rows = [
         [kind_idx[r["kind"]], r["title"], agency_idx[r["agency"]], category_idx[r["category"]],
-         r["date"], r["value"], unit_idx[r["unit"]], r["party"], r["ref"], note_idx[r["note"]]]
+         r["date"], r["value"], unit_idx[r["unit"]], r["party"], r["ref"], note_idx[r["note"]],
+         parent_idx.get(r.get("parent") or "", -1)]
         for r in records
     ]
 
@@ -361,6 +479,7 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
         "records": len(record_rows),
         "byKind": by_kind,
         "agencies": len(agencies),
+        "parents": len(parents),
         "categories": len(categories),
         "catalogueSha256": manifest.get("catalogue", {}).get("sha256", ""),
         "sources": [
@@ -378,6 +497,7 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
     return {
         "META": meta,
         "AG": agencies,
+        "PARENTS": parents,
         "CAT": categories,
         "NOTE": notes,
         "UNITS": UNITS,
@@ -487,7 +607,7 @@ def render_html(snapshot_dir: str) -> str:
 
     block = "\n".join(
         f"const {name} = {js_json(payload[name])};"
-        for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R")
+        for name in ("META", "AG", "PARENTS", "CAT", "NOTE", "UNITS", "KINDS", "D", "R")
     )
 
     html = (template

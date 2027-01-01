@@ -40,6 +40,10 @@ __STYLE__
         <select id="agency" class="kyt-select"><option value="">All agencies</option></select>
       </div>
       <div class="sgd-field">
+        <label class="kyt-label" for="parent">Parent agency</label>
+        <select id="parent" class="kyt-select"><option value="">All parent agencies</option></select>
+      </div>
+      <div class="sgd-field">
         <label class="kyt-label" for="cat">Category</label>
         <select id="cat" class="kyt-select"><option value="">All categories</option></select>
       </div>
@@ -121,7 +125,9 @@ __PAYLOAD__
   var $ = function (id) { return document.getElementById(id); };
 
   // Unified row view. Dataset rows: [id,name,agency,fmt,updated,age,covStart,covEnd,deprecated,description]
-  // Record rows: [kind,title,agency,cat,date,value,unit,party,ref,note]
+  // Record rows: [kind,title,agency,cat,date,value,unit,party,ref,note,parent]
+  // `parent` is the derived parent agency of a GeBIZ procurement row (index into
+  // PARENTS, or -1 for catalogue / SLA / budget rows, which carry no parent).
   var KIND_LABEL = {
     dataset: "Datasets", contract: "Contract awards", tender: "Tenders", budget: "Budget lines"
   };
@@ -157,7 +163,7 @@ __PAYLOAD__
       date: (d[4] || "").slice(0, 10), value: null, unit: "", party: "", ref: d[0],
       note: "", age: d[5], covStart: d[6] || "", covEnd: d[7] || "", id: d[0],
       deprecated: !!d[8], desc: d[9] || "", fresh: freshBucket(d[5]),
-      updated: d[4] || ""
+      updated: d[4] || "", parent: ""
     });
   });
   R.forEach(function (r) {
@@ -165,7 +171,8 @@ __PAYLOAD__
       kind: KINDS[r[0]], title: r[1], agency: AG[r[2]], cat: CAT[r[3]],
       date: r[4] || "", value: r[5], unit: UNITS[r[6]], party: r[7] || "", ref: r[8] || "",
       note: NOTE[r[9]] || "", age: null, covStart: "", covEnd: "", id: "",
-      deprecated: false, desc: "", fresh: "", updated: ""
+      deprecated: false, desc: "", fresh: "", updated: "",
+      parent: (r[10] != null && r[10] >= 0) ? PARENTS[r[10]] : ""
     });
   });
   ROWS.forEach(function (r) {
@@ -189,6 +196,16 @@ __PAYLOAD__
     o.value = a;
     o.textContent = a;
     $("agency").appendChild(o);
+  });
+  // Parent agency: the GeBIZ sub-units rolled up to their ministry/parent
+  // (PARENTS from build.py), with the number of procurement rows per parent.
+  var parentCounts = {};
+  ROWS.forEach(function (r) { if (r.parent) parentCounts[r.parent] = (parentCounts[r.parent] || 0) + 1; });
+  PARENTS.forEach(function (p) {
+    var o = document.createElement("option");
+    o.value = p;
+    o.textContent = p + " (" + (parentCounts[p] || 0).toLocaleString() + ")";
+    $("parent").appendChild(o);
   });
   var catCounts = {};
   ROWS.forEach(function (r) { catCounts[r.cat] = (catCounts[r.cat] || 0) + 1; });
@@ -284,7 +301,7 @@ __PAYLOAD__
   // URL-encoded key=value pairs, so a view can be shared, reloaded and walked
   // with Back/Forward. Empty and default values are omitted: the default view
   // has no hash at all. Contract: docs/ARCHITECTURE.md "Shareable links".
-  var HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
+  var HASH_KEYS = ["q", "kind", "agency", "parent", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
   var SORTS = ["date-desc", "date-asc", "value-desc", "value-asc", "title-asc", "agency-asc"];
   var DEFAULT_SORT = "date-desc";
   var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
@@ -296,6 +313,7 @@ __PAYLOAD__
       q: $("q").value.toLowerCase().trim().split(/\s+/).filter(Boolean),
       kind: $("kind").value,
       agency: $("agency").value,
+      parent: $("parent").value,
       cat: $("cat").value,
       fresh: $("fresh").value,
       dfrom: $("dfrom").value,
@@ -327,6 +345,7 @@ __PAYLOAD__
       q: $("q").value.trim(),
       kind: $("kind").value,
       agency: $("agency").value,
+      parent: $("parent").value,
       cat: $("cat").value,
       fresh: $("fresh").value,
       dfrom: $("dfrom").value,
@@ -382,6 +401,7 @@ __PAYLOAD__
     if (pair.q != null) out.q = pair.q.trim();
     if (pair.kind != null && KINDS.indexOf(pair.kind) !== -1) out.kind = pair.kind;
     if (pair.agency != null && AG.indexOf(pair.agency) !== -1) out.agency = pair.agency;
+    if (pair.parent != null && PARENTS.indexOf(pair.parent) !== -1) out.parent = pair.parent;
     if (pair.cat != null && CAT.indexOf(pair.cat) !== -1) out.cat = pair.cat;
     if (pair.fresh != null && FRESH_KEYS.indexOf(pair.fresh) !== -1) out.fresh = pair.fresh;
     if (pair.dfrom != null && /^\d{4}-\d{2}-\d{2}$/.test(pair.dfrom)) out.dfrom = pair.dfrom;
@@ -402,6 +422,7 @@ __PAYLOAD__
     $("q").value = st.q || "";
     $("kind").value = st.kind || "";
     $("agency").value = st.agency || "";
+    $("parent").value = st.parent || "";
     $("cat").value = st.cat || "";
     $("fresh").value = st.fresh || "";
     $("dfrom").value = st.dfrom || "";
@@ -463,6 +484,7 @@ __PAYLOAD__
       if (f.kind && r.kind !== f.kind) continue;
       if (f.fresh && r.fresh !== f.fresh) continue;
       if (f.agency && r.agency !== f.agency) continue;
+      if (f.parent && r.parent !== f.parent) continue;
       if (f.cat && r.cat !== f.cat) continue;
       if (f.dfrom && r.date < f.dfrom) continue;
       if (f.dto && r.date > f.dto) continue;
@@ -506,7 +528,8 @@ __PAYLOAD__
         '<td class="name kyt-table__primary">' + titleCell(r) + "</td>" +
         '<td><span class="tag k-' + esc(r.kind) + " kyt-badge " + badge + '">' +
           esc(KIND_LABEL[r.kind] || r.kind) + "</span></td>" +
-        '<td class="agency">' + esc(r.agency) + "</td>" +
+        '<td class="agency">' + esc(r.parent || r.agency) +
+          (r.parent && r.parent !== r.agency ? '<div class="sub2">' + esc(r.agency) + "</div>" : "") + "</td>" +
         '<td class="cat">' + catCell(r) + "</td>" +
         '<td class="date sgd-date">' + dateCell + "</td>" +
         '<td class="val kyt-table__num">' + valueCell + "</td>" +
@@ -539,7 +562,7 @@ __PAYLOAD__
     $("next").disabled = state.page >= pages - 1;
   }
 
-  ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
+  ["q", "kind", "agency", "parent", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
     $(id).addEventListener("input", apply);
   });
   // Paging adds a history entry (pushState) so Back walks the pages; the hash

@@ -109,6 +109,10 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(len(dataset_agencies), 74)          # agencies that publish datasets
         self.assertEqual(len(every_agency), 150)             # agency dropdown across all collections
         self.assertTrue(all(a.strip() for a in every_agency))
+        # the 113 GeBIZ agency strings roll up to 90 parent agencies
+        raw_gebiz = {r["agency"] for r in helpers.snapshot()["records"] if r["parent"]}
+        self.assertEqual(len(raw_gebiz), 113)
+        self.assertEqual(len(helpers.snapshot()["payload"]["PARENTS"]), 90)
         self.assertEqual(dataset_agencies.most_common(1)[0][0], "Singapore Department of Statistics")
         self.assertEqual(dataset_agencies.most_common(1)[0][1], 3255)
         self.assertEqual(round(3255 / 5628 * 100, 1), 57.8)
@@ -157,7 +161,8 @@ class RecordTests(unittest.TestCase):
         cat = set(self.payload["CAT"])
         self.assertEqual(len(ag), 150)
         self.assertEqual(len(cat), 22)
-        required = {"kind", "title", "agency", "category", "date", "value", "unit", "party", "ref", "note"}
+        required = {"kind", "title", "agency", "category", "date", "value", "unit", "party", "ref", "note",
+                    "parent"}
         for r in self.records:
             self.assertEqual(set(r.keys()), required)
             self.assertIn(r["kind"], ("contract", "tender", "budget"))
@@ -170,6 +175,22 @@ class RecordTests(unittest.TestCase):
                                                    and abs(r["value"]) < 1e15))
             for text in ("party", "ref", "note"):
                 self.assertIsInstance(r[text], str)
+            # every row keeps its raw agency string; parent is derived (never a
+            # rewrite) and only GeBIZ procurement rows carry one.
+            self.assertTrue(r["agency"].strip())
+            self.assertEqual(r["agency"], r["agency"].strip())
+            if r["parent"]:
+                self.assertIn(r["parent"], self.payload["PARENTS"])
+                self.assertEqual(r["parent"], build.parent_agency(r["agency"]))
+            else:
+                gebiz = (r["kind"] == "contract"
+                         or (r["kind"] == "tender" and r["category"] != build.SLA_CATEGORY))
+                self.assertFalse(gebiz, r["title"])
+        gebiz_rows = [r for r in self.records
+                      if r["kind"] == "contract"
+                      or (r["kind"] == "tender" and r["category"] != build.SLA_CATEGORY)]
+        self.assertEqual(len(gebiz_rows), 18464)
+        self.assertTrue(all(r["parent"] for r in gebiz_rows))
 
     def test_contracts(self):
         contracts = [r for r in self.records if r["kind"] == "contract"]
@@ -283,7 +304,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "edc1686a26402fb9e188364f015cca162bafa87b36ab0b944af04026efdd8ed3")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
@@ -338,6 +359,7 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertEqual(meta["datasets"], 5628)
         self.assertEqual(meta["records"], 20613)
         self.assertEqual(meta["agencies"], 150)
+        self.assertEqual(meta["parents"], 90)
         self.assertEqual(meta["categories"], 22)
         self.assertEqual(meta["catalogueSha256"], manifest["catalogue"]["sha256"])
         self.assertEqual(len(meta["sources"]), 4)
@@ -350,9 +372,12 @@ class EmbeddedPageTests(unittest.TestCase):
     def test_payload_arrays_are_sorted_and_mapped(self):
         ag = self.payload["AG"]
         cat = self.payload["CAT"]
+        parents = self.payload["PARENTS"]
         self.assertEqual(ag, sorted(set(ag)))
         self.assertEqual(cat, sorted(set(cat)))
+        self.assertEqual(parents, sorted(set(parents)))
         self.assertEqual(len(ag), self.payload["META"]["agencies"])
+        self.assertEqual(len(parents), self.payload["META"]["parents"])
         self.assertEqual(len(cat), self.payload["META"]["categories"])
         self.assertEqual(self.payload["KINDS"], ["dataset", "contract", "tender", "budget"])
         self.assertEqual(self.payload["UNITS"], ["SGD", "SGD/month"])
@@ -373,12 +398,15 @@ class EmbeddedPageTests(unittest.TestCase):
             self.assertNotIn("\n", row[9])
             self.assertEqual(row[9], row[9].strip())
         for row in r_rows:
-            self.assertEqual(len(row), 10)
+            self.assertEqual(len(row), 11)
             self.assertIn(row[0], (1, 2, 3))
             self.assertTrue(0 <= row[2] < len(self.payload["AG"]))
             self.assertTrue(0 <= row[3] < len(self.payload["CAT"]))
             self.assertTrue(0 <= row[6] < len(self.payload["UNITS"]))
             self.assertTrue(0 <= row[9] < len(self.payload["NOTE"]))
+            self.assertTrue(row[10] == -1 or 0 <= row[10] < len(self.payload["PARENTS"]))
+        self.assertEqual(sum(1 for row in r_rows if row[10] == -1), 1560 + 589)
+        self.assertEqual(sum(1 for row in r_rows if row[10] >= 0), 18464)
         kinds = collections.Counter(r[0] for r in r_rows)
         self.assertEqual(kinds, {1: 17825, 2: 1228, 3: 1560})
 

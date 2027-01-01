@@ -20,7 +20,8 @@ the Vercel project, deploy commands and verification.
 
 One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
-**description** — filter by collection, agency, category, dataset freshness,
+**description** — filter by collection, agency, parent agency (the GeBIZ
+sub-units rolled up to their ministry), category, dataset freshness,
 date range and SGD value, sort, and page through all of it.
 
 | Collection | Records | Source (data.gov.sg dataset) | Publisher | What a row is |
@@ -30,9 +31,11 @@ date range and SGD value, sort, and page through all of it.
 | Tenders | 1,228 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent |
 | Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
 
-Filters: collection, agency (150 distinct), category (22 distinct), dataset
-freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
-newest, oldest, value high→low, value low→high, title, agency.
+Filters: collection, agency (150 distinct), category (22 distinct), parent
+agency (90 distinct — GeBIZ sub-units rolled up to a parent, see
+[Data dictionary](#data-dictionary)), dataset freshness (5 age buckets), date
+from/to, minimum/maximum SGD value. Sorts: newest, oldest, value high→low,
+value low→high, title, agency.
 
 ---
 
@@ -44,11 +47,12 @@ colleague opening a copied address sees exactly what you were looking at:
 ```
 index.html#q=lta&kind=contract&dfrom=2025-01-01&sort=value-desc
 index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
+index.html#parent=Ministry%20of%20Finance
 ```
 
 - The hash (`location.hash`) is URL-encoded `key=value` pairs joined with `&`,
-  in this order: `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`,
-  `vmax`, `sort`, `page`.
+  in this order: `q`, `kind`, `agency`, `parent`, `cat`, `fresh`, `dfrom`, `dto`,
+  `vmin`, `vmax`, `sort`, `page`.
 - Empty and default values are left out (empty `q`/`kind`, `sort=date-desc`,
   `page=0`), so the default view has no hash at all and the bare URL stays
   clean.
@@ -57,10 +61,11 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
   again at page 1. Prev/Next add one history entry (`history.pushState`), so
   Back walks the pages; reload keeps the view.
 - Opening a hand-edited hash follows the same rules: unknown keys are ignored,
-  an unknown `sort` falls back to `date-desc`, a `kind`, `agency`, `cat` or
-  `fresh` outside the page's options is ignored, dates must be `YYYY-MM-DD`,
-  non-numeric or negative `vmin`/`vmax`/`page` are treated as unset (never
-  `NaN`), and a `page` past the last page clamps to the last page.
+  an unknown `sort` falls back to `date-desc`, a `kind`, `agency`, `parent`,
+  `cat` or `fresh` outside the page's options is ignored, dates must be
+  `YYYY-MM-DD`, non-numeric or negative `vmin`/`vmax`/`page` are treated as
+  unset (never `NaN`), and a `page` past the last page clamps to the last
+  page.
 - The full contract is in
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#62-shareable-links-the-url-hash-contract)
   and pinned by `tests/test_hash_state.py` plus the headless-browser `hash`
@@ -82,6 +87,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
 | Shareable deep links | — | ✅ filters, sort and page live in the URL hash |
+| Parent-agency filter (ministry roll-up) | — | ✅ 113 agency strings roll up to 90 parents |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
 
 ---
@@ -130,12 +136,44 @@ normalised into one shape (rules in `build.py`, details in
 | `party` | position 7 | string | GeBIZ: awarded supplier. SLA: successful bidder. Blank for budget rows |
 | `ref` | position 8 | string | GeBIZ: tender number. Blank for SLA and budget rows |
 | `note` | position 9, index into `NOTE` | string | GeBIZ: award status (or `No award`). SLA: mode of allocation. Expenditure: `FY<year> <basis>`. Fiscal: `<year> <basis>` |
+| `parent` | position 10, index into `PARENTS` (`-1` = none) | string | Derived parent agency of a GeBIZ procurement row (see [Parent agency roll-up](#parent-agency-roll-up-parent)); blank for SLA and budget rows |
 
-Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`, `value`, `unit`, `party`, `ref`, `note`.
+Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`, `value`, `unit`, `party`, `ref`, `note`, `parent`.
 
 Value units differ per collection and must not be summed across them: contract
 awards are totals, SLA figures are monthly rent, budget lines are S$ millions
 scaled to SGD, and fiscal balance lines can be negative.
+
+### Parent agency roll-up (`parent`)
+
+The GeBIZ source publishes the agency as one free-text string that mixes a
+parent body with its own sub-units — `Ministry of Finance - Vital`,
+`Ministry of Finance-Ministry Headquarter`, `Judiciary-State Courts`,
+`Prime Minister's Office-Elections Department`. The **Parent agency** filter
+(`parent`) answers the ministry-level question ("what does the Ministry of
+Finance buy?") without rewriting the raw string: the row's Agency cell shows
+the parent with the published string in its subline, and the catalogue's 74
+`managedByAgencyName` values are untouched.
+
+`build.py::parent_agency()` derives `parent` for every GeBIZ procurement row
+(18,464 rows) with an explicit, deterministic rule:
+
+1. `build.py::AGENCY_PARENT_MAP` is the documented table of the 35 sub-unit
+   strings in this snapshot and the parent each one rolls up to.
+2. The `<Parent> - <Sub-unit>` / `<Parent>-<Sub-unit>` rule resolves any other
+   string whose head (before the first ` - ` or `-`) is one of the canonical
+   parent agencies in `build.py::PARENT_AGENCIES`.
+3. Every other string stands alone — `parent` is the raw string itself (e.g.
+   `Attorney-General's Chambers`, `ISEAS - Yusof Ishak Institute`, which is one
+   institution name, not a sub-unit, and `Anglo-Chinese School (Independent)`,
+   whose hyphen is part of its name).
+
+The 113 distinct GeBIZ agency strings roll up to **90 parent agencies**: 35
+strings carry a sub-unit suffix (3,049 rows) and 78 stand alone. Ministry of
+Finance = 4 strings / 771 rows; Ministry of Home Affairs = 2 strings / 706 rows;
+Ministry of Education = 2 / 782; Ministry of Health = 1 / 444; Prime Minister's
+Office = 9 / 157. Catalogue datasets, SLA tenders and budget lines carry no
+parent and drop out while a Parent agency filter is active.
 
 ---
 
@@ -197,6 +235,17 @@ catalogue**.
 - **54 duplicate dataset names** (108 rows)
 - **554** records with an empty description
 - **158** records flagged `isDeprecated: true` (shown as a badge in the explorer)
+
+### Agency strings and the parent roll-up
+
+- The 113 GeBIZ agency strings roll up to **90 parent agencies** (35 sub-unit
+  strings / 3,049 rows; 78 strings stand alone). See
+  [Parent agency roll-up](#parent-agency-roll-up-parent).
+- Hygiene: `build.py` trims leading/trailing whitespace on agency and supplier
+  strings. 40 GeBIZ rows carried the agency `"Anglo-Chinese School
+  (Independent)\t"` with a trailing TAB and one supplier (`"TANJUNG P TRADING "`)
+  had a trailing space; both collapse to their clean names, no option label
+  renders invisible whitespace, and the row count stays 18,464.
 
 ### Contracts, tenders and budgets — what the rows say
 
@@ -336,9 +385,9 @@ Both modes assert HTTP 200, a served page byte-identical to the repo
 `index.html`, the snapshot date and dataset/record counts in the page matching
 the repo, and every archive file under `/data/<snapshot>/` matching
 `manifest.json` (sha256 and record count); the headless-Chromium check then
-searches, filters, sorts and pages the served page (180 assertions: controls
+searches, filters, sorts and pages the served page (193 assertions: controls
 and labels, ARIA live region, theme emulation, embedded fonts, description
-search, freshness filter, escaping and search latency).
+search, freshness filter, parent-agency roll-up, escaping and search latency).
 
 **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app, deployed
 by Vercel from `master` at commit `d5584f9`. `python3 verify_deploy.py --local`
@@ -348,7 +397,7 @@ passes 15/15, and the post-deploy check
 byte-identical to the repo `index.html` (sha256 `0c82c7d2…6357d57`, 7,461,531
 bytes), snapshot `2027-01-01` with 5,628 datasets / 17,825 contracts / 1,228
 tenders / 1,560 budget lines, the archive `manifest.json` and all five archive
-files match `manifest.json` sha256 and record counts, and 180 headless-Chromium
+files match `manifest.json` sha256 and record counts, and 193 headless-Chromium
 assertions pass.
 
 ---
@@ -372,17 +421,26 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
 - `tests/test_build.py` — date and number parsing, the keyword category
   classifier, normalisation per source, payload encoding, escaping of hostile
   data strings (`<>&"`, `</script>`).
+- `tests/test_parent_agency.py` — the agency roll-up: the explicit parent map
+  and the `<Parent> - <Sub-unit>` / `<Parent>-<Sub-unit>` rule, the 113 GeBIZ
+  agency strings rolling up to 90 parent agencies (Ministry of Finance = 771
+  rows over 4 strings, Ministry of Home Affairs = 706 rows over 2 strings), no
+  row losing its agency, the trailing-TAB agency string trimmed out of every
+  option list and payload, and the README / ARCHITECTURE documentation of the
+  parent rule.
 - `tests/test_readme.py` — every figure quoted in this README is recomputed from
   `data/2027-01-01/` and compared.
 - `tests/test_ui.py` — loads `index.html` in headless Chromium (driven by
   `tests/ui_browser_check.mjs` over the DevTools Protocol using Node's built-in
   WebSocket, no npm packages) and exercises search, every filter (including
-  freshness), sorting, paging, the empty state, labels/ARIA, theme emulation,
-  embedded fonts, search latency and a hostile-strings fixture (name, agency,
-  format tag, description, records) that must render escaped; its `hash` mode
-  covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  freshness and the parent-agency roll-up: the Ministry of Finance parent
+  returns 771 rows over its four sub-unit strings), sorting, paging, the empty
+  state, labels/ARIA, theme emulation, embedded fonts, search latency and a
+  hostile-strings fixture (name, agency, format tag, description, records) that
+  must render escaped; its `hash` mode covers the shareable-link contract
+  (typing, reload, literal hash URLs, parent-agency deep link, Next and Back,
+  validation). Skipped with a clear message if Node or Chromium is not
+  installed.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,
