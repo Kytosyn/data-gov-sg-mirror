@@ -18,6 +18,17 @@ index.html      ← double-click, works fully offline, no server needed
 Live site: **https://data-gov-sg-mirror.vercel.app** — see [Deploy](#deploy) for
 the Vercel project, deploy commands and verification.
 
+The page footer's **Archive files (snapshot 2027-01-01)** list links the raw,
+machine-readable files behind the explorer — `manifest.json`, `catalogue.json`
+and the four source CSVs — as plain relative links under `data/2027-01-01/`
+(e.g. `data/2027-01-01/manifest.json`). On the live site they resolve to the
+uploaded archive, e.g.
+`https://data-gov-sg-mirror.vercel.app/data/2027-01-01/manifest.json` and
+`…/data/2027-01-01/catalogue.json`; in a repository checkout they resolve to the
+same files on disk. A standalone copy of `index.html` without the `data/`
+directory beside it will not resolve these links (the explorer itself still
+works fully offline).
+
 One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
 **description** — filter by collection, agency, category, dataset freshness,
@@ -334,21 +345,24 @@ python3 verify_deploy.py --local --no-browser                 # skip the Chromiu
 
 Both modes assert HTTP 200, a served page byte-identical to the repo
 `index.html`, the snapshot date and dataset/record counts in the page matching
-the repo, and every archive file under `/data/<snapshot>/` matching
-`manifest.json` (sha256 and record count); the headless-Chromium check then
-searches, filters, sorts and pages the served page (180 assertions: controls
-and labels, ARIA live region, theme emulation, embedded fonts, description
-search, freshness filter, escaping and search latency).
+the repo, every archive file under `/data/<snapshot>/` matching
+`manifest.json` (sha256 and record count), and that every link in the footer's
+`#archive-files` list returns HTTP 200 and matches the sha256 recorded in
+`manifest.json`; the headless-Chromium check then searches, filters, sorts and
+pages the served page (180 assertions: controls and labels, ARIA live region,
+theme emulation, embedded fonts, description search, freshness filter, escaping
+and search latency).
 
 **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app, deployed
 by Vercel from `master` at commit `d5584f9`. `python3 verify_deploy.py --local`
-passes 15/15, and the post-deploy check
+passes 16/16, and the post-deploy check
 `python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` passes
-**15/15** (0 failed, 0 skipped) against production: HTTP 200, the served page is
+**16/16** (0 failed, 0 skipped) against production: HTTP 200, the served page is
 byte-identical to the repo `index.html` (sha256 `0c82c7d2…6357d57`, 7,461,531
 bytes), snapshot `2027-01-01` with 5,628 datasets / 17,825 contracts / 1,228
 tenders / 1,560 budget lines, the archive `manifest.json` and all five archive
-files match `manifest.json` sha256 and record counts, and 180 headless-Chromium
+files match `manifest.json` sha256 and record counts, every footer
+`#archive-files` link resolves to those same bytes, and 180 headless-Chromium
 assertions pass.
 
 ---
@@ -397,9 +411,9 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
 - `tests/test_deploy.py` — `vercel.json` is a static no-build config,
   `.vercelignore` leaves exactly the explorer + archive upload set, and
   `verify_deploy.py` passes against that set served over HTTP locally (and
-  fails on a stale page or a corrupt archive file); the browser check runs
-  against the HTTP origin too. Skipped browser part when Node or Chromium is
-  missing.
+  fails on a stale page or a corrupt archive file, including the footer
+  `#archive-files` link check); the browser check runs against the HTTP origin
+  too. Skipped browser part when Node or Chromium is missing.
 - `tests/test_docs.py` — the documentation matches the repository: `LICENSE`
   carries the Singapore Open Data Licence v1.0 text, `NOTICE` carries the
   attribution notice, every archived source (id, publisher, file, record count)

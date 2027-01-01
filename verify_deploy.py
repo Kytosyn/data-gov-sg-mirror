@@ -28,6 +28,7 @@ import csv
 import fnmatch
 import functools
 import hashlib
+import html
 import http.server
 import io
 import json
@@ -191,6 +192,17 @@ def parse_title(html: str) -> str:
     return match.group(1).strip() if match else ""
 
 
+ARCHIVE_NAV_RE = re.compile(r'<nav[^>]*\bid="archive-files"[^>]*>(.*?)</nav>', re.DOTALL)
+
+
+def archive_links(html_text: str) -> list[str]:
+    """The hrefs rendered in the page's ``#archive-files`` footer list, in order."""
+    match = ARCHIVE_NAV_RE.search(html_text)
+    if not match:
+        return []
+    return [html.unescape(href) for href in re.findall(r'<a\s+href="([^"]*)"', match.group(1))]
+
+
 def count_archive_records(rel: str, data: bytes) -> int:
     """Data records in a served archive file (JSON array length, CSV data rows)."""
     if rel.endswith(".json"):
@@ -307,6 +319,40 @@ def run_http_checks(base_url: str, root: str = ROOT) -> list[dict]:
         _add(checks, "archive %s" % rel, not problems,
              "; ".join(problems) if problems else
              "%s records, sha256 %s, %s bytes" % (format(entry["records"], ","), entry["sha256"][:16], format(len(data), ",")))
+
+    # -- the archive links the page itself renders ---------------------------
+    # Every link in the footer's #archive-files list must be one of the files
+    # manifest.json declares, return HTTP 200 and hash to the recorded sha256.
+    expected_links: list[tuple[str, str]] = [
+        ("data/%s/manifest.json" % snap_name, sha256(local_manifest_bytes)),
+    ]
+    cat_rel = (local_manifest.get("catalogue") or {}).get("file") or "catalogue.json"
+    expected_links.append(("data/%s/%s" % (snap_name, cat_rel),
+                           local_manifest["catalogue"]["sha256"]))
+    for key in sorted(local_manifest.get("sources", {})):
+        entry = local_manifest["sources"][key]
+        expected_links.append(("data/%s/%s" % (snap_name, entry["file"]), entry["sha256"]))
+    expected_by_href = dict(expected_links)
+    links = archive_links(served_html)
+    problems = []
+    if links != list(expected_by_href):
+        problems.append("page links %s != manifest %s" % (links, list(expected_by_href)))
+    for href in links:
+        if href.startswith(("/", "//", "http:", "https:")) or ".." in href:
+            problems.append("%s is not a safe relative link" % href)
+            continue
+        status, _, data = fetch(base_url, "/" + href)
+        if status != 200:
+            problems.append("%s status=%s" % (href, status))
+        elif href not in expected_by_href:
+            problems.append("%s is not declared in manifest.json" % href)
+        elif sha256(data) != expected_by_href[href]:
+            problems.append("%s sha256 %s != manifest %s" % (
+                href, sha256(data)[:16], expected_by_href[href][:16]))
+    _add(checks, "archive links in #archive-files resolve and match manifest sha256",
+         not problems,
+         "; ".join(problems) if problems else
+         "%d links, all HTTP 200 and sha256 match manifest" % len(links))
     return checks
 
 
