@@ -5,7 +5,7 @@ data.gov.sg dataset catalogue plus row-level **contract awards, tenders and budg
 lines**. Built from the official public APIs under the **Singapore Open Data
 Licence**.
 
-**5,628 datasets · 17,825 contract awards · 1,228 tenders · 1,560 budget lines · snapshot 2027-01-01**
+**5,628 datasets · 17,825 contract awards · 1,269 tenders · 1,560 budget lines · snapshot 2027-01-01**
 
 ---
 
@@ -18,7 +18,7 @@ index.html      ← double-click, works fully offline, no server needed
 Live site: **https://data-gov-sg-mirror.vercel.app** — see [Deploy](#deploy) for
 the Vercel project, deploy commands and verification.
 
-One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
+One file, 26,282 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
 **description** — filter by collection, agency, category, dataset freshness,
 date range and SGD value, sort, and page through all of it.
@@ -27,8 +27,19 @@ date range and SGD value, sort, and page through all of it.
 |---|---|---|---|---|
 | Datasets | 5,628 | catalogue listing API | 74 agencies | one data.gov.sg dataset: agency, format, last update, coverage dates, deprecated flag |
 | Contract awards | 17,825 | [Government Procurement via GeBIZ](https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view) | Ministry of Finance | awarded tender line: agency, supplier, award date, awarded amount (SGD), tender reference |
-| Tenders | 1,228 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent |
+| Tenders | 1,269 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) + [SLA Sale Sites](https://data.gov.sg/datasets/d_7a043a1e4dee8041cff62b2cdd152b03/view) (41) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent; state land sale results with successful tenderer and sale price |
 | Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
+
+The five row-level datasets, downloaded whole through the public download API and
+archived verbatim in `data/2027-01-01/sources/`:
+
+| Dataset | data.gov.sg id | Publisher | Records | Feeds | What a row is |
+|---|---|---|---|---|---|
+| [Government Procurement via GeBIZ](https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view) | `d_acde1106003906a75c3fa052592f2fcb` | Ministry of Finance | 18,464 | contract awards + tenders | one tender: agency, description, award date, award status, supplier, awarded amount (SGD) |
+| [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) | `d_2057d332317dd0d045e392fe4e9aca57` | Singapore Land Authority | 589 | tenders | state property **rental** tender result: location, tendered uses, mode of allocation, award date, successful bidder, monthly rent (`SGD/month`) |
+| [SLA Sale Sites](https://data.gov.sg/datasets/d_7a043a1e4dee8041cff62b2cdd152b03/view) | `d_7a043a1e4dee8041cff62b2cdd152b03` | Singapore Land Authority | 41 | tenders | state land **sale** result: location, type of development allowed, award date, successful tenderer, sale price (`SGD`, one-off) |
+| [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) | `d_00f95040967791729d51bd7cd6af2355` | Ministry of Finance | 1,200 | budget lines | expenditure by financial year × sector × ministry × type (S$ millions) |
+| [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) | `d_0f0800a6b2b4b391daffcd88b2cc97fd` | Ministry of Finance | 360 | budget lines | revenue, expenditure and balance lines per year (S$ millions) |
 
 Filters: collection, agency (150 distinct), category (22 distinct), dataset
 freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
@@ -74,7 +85,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 |---|---|---|
 | Full catalogue in one file | — (paginated 10/page) | ✅ all 5,628 |
 | Works offline | — | ✅ |
-| Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,613 rows |
+| Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,654 rows |
 | Filter contracts by agency / category / date / SGD value | — | ✅ |
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
@@ -112,30 +123,39 @@ the explorer embeds each row compactly in `index.html` (see
 
 Explorer `D` row, in fixed order: `id`, `name`, `agency`, `category`, `updated`, `age`, `covStart`, `covEnd`, `deprecated`, `description`.
 
-### Contract, tender and budget rows (20,613)
+### Contract, tender and budget rows (20,654)
 
-The four sources are archived verbatim in `data/2027-01-01/sources/` and
+The five sources are archived verbatim in `data/2027-01-01/sources/` and
 normalised into one shape (rules in `build.py`, details in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §5).
 
 | Field | Explorer (`R` row) | Type | Meaning |
 |---|---|---|---|
 | `kind` | position 0, index into `KINDS` (the Collection badge) | enum | `contract`, `tender` or `budget` |
-| `title` | position 1 (Title) | string | GeBIZ: the tender description. SLA: `<location> — <uses>`. Expenditure: `<ministry>: <type> expenditure, FY<year> (<basis>)`. Fiscal: `<item>: <category>, <year> (<basis>)` |
-| `agency` | position 2, index into `AG` | string | GeBIZ: agency as published. SLA: Singapore Land Authority. Budget: Ministry of Finance |
+| `title` | position 1 (Title) | string | GeBIZ: the tender description. SLA rental results: `<location> — <tendered uses>`. SLA sale sites: `<location> — <type of development allowed>`. Expenditure: `<ministry>: <type> expenditure, FY<year> (<basis>)`. Fiscal: `<item>: <category>, <year> (<basis>)` |
+| `agency` | position 2, index into `AG` | string | GeBIZ: agency as published. SLA (rental results and sale sites): Singapore Land Authority. Budget: Ministry of Finance |
 | `category` | position 3, index into `CAT` | string | GeBIZ: keyword classifier result (`Others`, `Construction & works`, …). SLA: `State property`. Expenditure: the source `sector`. Fiscal: the source `category` |
-| `date` | position 4 | ISO date or blank | GeBIZ award date (`d/m/yyyy` → ISO). SLA award or closing date. Expenditure: FY start `<FY>-04-01`. Fiscal: `<year>-01-01` |
-| `value` | position 5 | number or blank | SGD: awarded amount (`contract`), monthly rent (`SGD/month`), budget line (S$ millions × 1,000,000). Blank for no-award tenders and non-numeric SLA values |
+| `date` | position 4 | ISO date or blank | GeBIZ award date (`d/m/yyyy` → ISO). SLA rental results: award or closing date. SLA sale sites: award date (`d/m/yyyy` → ISO). Expenditure: FY start `<FY>-04-01`. Fiscal: `<year>-01-01` |
+| `value` | position 5 | number or blank | SGD: awarded amount (`contract`), monthly rent (`SGD/month`), SLA sale price (`SGD`, one-off), budget line (S$ millions × 1,000,000). Blank for no-award tenders and non-numeric SLA values |
 | `unit` | position 6, index into `UNITS` | enum | `SGD` or `SGD/month` (rendered as `SGD` or `/mo`) |
-| `party` | position 7 | string | GeBIZ: awarded supplier. SLA: successful bidder. Blank for budget rows |
+| `party` | position 7 | string | GeBIZ: awarded supplier. SLA rental results: successful bidder. SLA sale sites: successful tenderer or bidder. Blank for budget rows |
 | `ref` | position 8 | string | GeBIZ: tender number. Blank for SLA and budget rows |
-| `note` | position 9, index into `NOTE` | string | GeBIZ: award status (or `No award`). SLA: mode of allocation. Expenditure: `FY<year> <basis>`. Fiscal: `<year> <basis>` |
+| `note` | position 9, index into `NOTE` | string | GeBIZ: award status (or `No award`). SLA rental results: mode of allocation. SLA sale sites: `Sale of site`. Expenditure: `FY<year> <basis>`. Fiscal: `<year> <basis>` |
 
 Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`, `value`, `unit`, `party`, `ref`, `note`.
 
+**Not mapped (SLA Sale Sites).** The CSV also publishes `date_of_launch`,
+`date_of_tender_closing_or_auction`, `site_area`, `gross_floor_area`,
+`gross_plot_ratio` and `remark`. They are archived verbatim in
+`sla_sale_sites.csv` but not embedded: the explorer's row shape carries one date
+(the award, the outcome date), one SGD value and one party, and has no area,
+ratio or free-text column — parcel measurements and remarks would be a new row
+shape for 41 rows. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §5 and §10.
+
 Value units differ per collection and must not be summed across them: contract
-awards are totals, SLA figures are monthly rent, budget lines are S$ millions
-scaled to SGD, and fiscal balance lines can be negative.
+awards are totals, SLA rental figures are monthly rent, SLA sale figures are
+one-off sale prices, budget lines are S$ millions scaled to SGD, and fiscal
+balance lines can be negative.
 
 ---
 
@@ -206,8 +226,15 @@ catalogue**.
   Top agencies by awarded value: Land Transport Authority S$34.8 bn, Housing &
   Development Board S$33.4 bn, Ministry of Health S$10.4 bn.
 - **639** GeBIZ tenders closed with no award (row kept as a tender, no value).
-- **589** SLA state-property tender results (2004 → 2025); 521 carry a numeric
-  **monthly** rent (unit `SGD/month`), the rest read `No Award` / `No Bidders`.
+- **589** SLA state-property rental tender results (2004 → 2025); 521 carry a
+  numeric **monthly** rent (unit `SGD/month`), the rest read `No Award` / `No
+  Bidders`.
+- **41** SLA state land sale results (2002 → 2025): every row carries an award
+  date, a sale price (unit `SGD`, one-off, not rent; S$463.2 M in total, from
+  S$88,899.20 to S$172,515,000) and a successful tenderer, and the note reads
+  `Sale of site`. The earliest row is 551 Upper Thomson Road (Shell Eastern
+  Petroleum, 10 May 2002); the largest is the Sengkang Central / Buangkok Drive
+  condominium site (Winterhall, S$172.5 M, 18 Jan 2005).
 - **1,560 budget lines**: Government Total Expenditure 1997–2026 (Actual,
   Revised for FY2025, Estimated for FY2026) by sector, ministry and Operating /
   Development; Government Fiscal Position 1997–2026 (Revenue, Expenditure,
@@ -216,8 +243,9 @@ catalogue**.
   keyword classifier (documented in `build.py::CATEGORY_RULES`): Others 5,804
   (31.4%), Construction & works 3,038, Facilities & estate 2,348, IT & digital
   2,238, Consultancy & professional 1,743, Goods & equipment 1,716, Health &
-  medical 730, Manpower & training 601, Transport & logistics 246; SLA tenders are
-  categorised `State property`.
+  medical 730, Manpower & training 601, Transport & logistics 246; SLA tenders
+  are categorised `State property` (the 589 rental results and the 41 land sale
+  sites alike).
 
 ---
 
@@ -341,15 +369,18 @@ and labels, ARIA live region, theme emulation, embedded fonts, description
 search, freshness filter, escaping and search latency).
 
 **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app, deployed
-by Vercel from `master` at commit `d5584f9`. `python3 verify_deploy.py --local`
-passes 15/15, and the post-deploy check
-`python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` passes
-**15/15** (0 failed, 0 skipped) against production: HTTP 200, the served page is
-byte-identical to the repo `index.html` (sha256 `0c82c7d2…6357d57`, 7,461,531
-bytes), snapshot `2027-01-01` with 5,628 datasets / 17,825 contracts / 1,228
-tenders / 1,560 budget lines, the archive `manifest.json` and all five archive
-files match `manifest.json` sha256 and record counts, and 180 headless-Chromium
-assertions pass.
+by Vercel from `master` at commit `d5584f9` (before SLA Sale Sites was added, so
+that deployment still shows 1,228 tenders). `python3 verify_deploy.py --local`
+passes **16/16** on this tree (one check per archive file, so the fifth source
+adds a check to the 15 the earlier build passed), and the post-deploy check
+`python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` passed
+**15/15** (0 failed, 0 skipped) against the production build at that commit:
+HTTP 200, the served page is byte-identical to the repo `index.html`
+(sha256 `0c82c7d2…6357d57`, 7,461,531 bytes), snapshot `2027-01-01` with 5,628
+datasets / 17,825 contracts / 1,228 tenders / 1,560 budget lines, the archive
+`manifest.json` and all five archive files at that commit (catalogue + four
+source CSVs; six now) matching `manifest.json` sha256 and record counts, and 180
+headless-Chromium assertions pass.
 
 ---
 
@@ -381,8 +412,11 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
   format tag, description, records) that must render escaped; its `hash` mode
   covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  and Back, validation), and its `saleland` mode the SLA Sale Sites rows
+  (`kind=tender` at Singapore Land Authority, `kind=tender` + `State property` =
+  630, the Lorong Chencharu Land Parcel 10 sale with S$289,000 and Sunbeam
+  Aquarium, and its `Sale of site` subline note). Skipped with a clear message
+  if Node or Chromium is not installed.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,
@@ -426,7 +460,7 @@ Chromium, and pytest's `-rs` summary prints the skip reason.
 
 - `index.html` — the explorer (7.5 MB, self-contained, built from the snapshot)
 - `build.py` — deterministic snapshot → `index.html` builder (`--check` mode)
-- `refresh.py` — fetches the catalogue + four source datasets into `data/<date>/`, then builds
+- `refresh.py` — fetches the catalogue + five source datasets into `data/<date>/`, then builds
 - `sources.py` — the source registry (dataset ids, publishers, endpoints)
 - `templates/explorer.html` — page template (markup + JS) the builder fills in
 - `templates/explorer.css` — product stylesheet: page furniture only, no colour literals
@@ -436,7 +470,7 @@ Chromium, and pytest's `-rs` summary prints the skip reason.
   (`--check`, `--verify-src`)
 - `data/2027-01-01/` — the committed snapshot: `catalogue.json` (5,628 records),
   `manifest.json` (counts and sha256 per file), and `sources/` with
-  `gebiz_procurement.csv`, `sla_tender_results.csv`,
+  `gebiz_procurement.csv`, `sla_tender_results.csv`, `sla_sale_sites.csv`,
   `government_total_expenditure.csv` and `government_fiscal_position.csv`
   (verbatim downloads)
 - `tests/` — offline test suite, `tests/fixtures/api/` recorded API fixtures and

@@ -41,6 +41,14 @@ SOURCES = [
         "role": "State property tender and bidding results from 2004 (location, use, award date, successful bidder, monthly rent).",
     },
     {
+        "key": "sla_sale_sites",
+        "dataset_id": "d_7a043a1e4dee8041cff62b2cdd152b03",
+        "title": "SLA Sale Sites",
+        "publisher": "Singapore Land Authority",
+        "file": "sla_sale_sites.csv",
+        "role": "State land sale results (location, allowed development, award date, successful tenderer, sale price).",
+    },
+    {
         "key": "government_total_expenditure",
         "dataset_id": "d_00f95040967791729d51bd7cd6af2355",
         "title": "Government Total Expenditure",

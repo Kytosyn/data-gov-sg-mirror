@@ -46,9 +46,41 @@ class ManifestTests(unittest.TestCase):
 
     def test_manifest_matches_source_registry(self):
         manifest = helpers.snapshot()["manifest"]
-        self.assertEqual(len(manifest["sources"]), 4)
+        self.assertEqual(len(manifest["sources"]), 5)
         for src in sources.SOURCES:
             self.assertEqual(manifest["sources"][src["key"]]["datasetId"], src["dataset_id"])
+
+
+class SourceRegistryTests(unittest.TestCase):
+    """The registry itself: five row-level sources, pinned by key, id and file."""
+
+    def test_registry_lists_the_five_sources_in_download_order(self):
+        self.assertEqual(
+            [(s["key"], s["dataset_id"], s["title"], s["publisher"], s["file"]) for s in sources.SOURCES],
+            [
+                ("gebiz_procurement", "d_acde1106003906a75c3fa052592f2fcb",
+                 "Government Procurement via GeBIZ", "Ministry of Finance", "gebiz_procurement.csv"),
+                ("sla_tender_results", "d_2057d332317dd0d045e392fe4e9aca57",
+                 "SLA Tender and Bidding Results Information", "Singapore Land Authority",
+                 "sla_tender_results.csv"),
+                ("sla_sale_sites", "d_7a043a1e4dee8041cff62b2cdd152b03",
+                 "SLA Sale Sites", "Singapore Land Authority", "sla_sale_sites.csv"),
+                ("government_total_expenditure", "d_00f95040967791729d51bd7cd6af2355",
+                 "Government Total Expenditure", "Ministry of Finance", "government_total_expenditure.csv"),
+                ("government_fiscal_position", "d_0f0800a6b2b4b391daffcd88b2cc97fd",
+                 "Government Fiscal Position", "Ministry of Finance", "government_fiscal_position.csv"),
+            ])
+        self.assertEqual(len(sources.SOURCES), 5)
+        self.assertEqual(sorted(sources.BY_KEY), sorted(s["key"] for s in sources.SOURCES))
+
+    def test_sla_sale_sites_entry(self):
+        entry = sources.BY_KEY["sla_sale_sites"]
+        self.assertEqual(entry["dataset_id"], "d_7a043a1e4dee8041cff62b2cdd152b03")
+        self.assertEqual(entry["title"], "SLA Sale Sites")
+        self.assertEqual(entry["publisher"], "Singapore Land Authority")
+        self.assertEqual(entry["file"], "sla_sale_sites.csv")
+        self.assertEqual(sources.DATASET_PAGE_URL.format(dataset_id=entry["dataset_id"]),
+                         "https://data.gov.sg/datasets/d_7a043a1e4dee8041cff62b2cdd152b03/view")
 
 
 class CatalogueTests(unittest.TestCase):
@@ -146,11 +178,11 @@ class RecordTests(unittest.TestCase):
 
     def test_total_and_kind_counts(self):
         kinds = collections.Counter(r["kind"] for r in self.records)
-        self.assertEqual(dict(kinds), {"contract": 17825, "budget": 1560, "tender": 1228})
-        self.assertEqual(len(self.records), 20613)
-        self.assertEqual(len(self.records) + 5628, 26241)
+        self.assertEqual(dict(kinds), {"contract": 17825, "budget": 1560, "tender": 1269})
+        self.assertEqual(len(self.records), 20654)
+        self.assertEqual(len(self.records) + 5628, 26282)
         self.assertEqual(self.payload["META"]["byKind"],
-                         {"dataset": 5628, "contract": 17825, "tender": 1228, "budget": 1560})
+                         {"dataset": 5628, "contract": 17825, "tender": 1269, "budget": 1560})
 
     def test_record_schema(self):
         ag = set(self.payload["AG"])
@@ -202,7 +234,7 @@ class RecordTests(unittest.TestCase):
     def test_no_award_tenders(self):
         no_award = [r for r in self.records if r["kind"] == "tender" and r["category"] != build.SLA_CATEGORY]
         self.assertEqual(len(no_award), 639)
-        self.assertEqual(len(self.records) - 17825 - 1560, 1228)  # 639 GeBIZ + 589 SLA
+        self.assertEqual(len(self.records) - 17825 - 1560, 1269)  # 639 GeBIZ + 589 SLA + 41 SLA sales
         for r in no_award:
             self.assertIsNone(r["value"])
             self.assertEqual(r["party"], "")
@@ -210,7 +242,8 @@ class RecordTests(unittest.TestCase):
             self.assertEqual(r["note"], "No award")
 
     def test_sla_tenders(self):
-        sla = [r for r in self.records if r["category"] == build.SLA_CATEGORY]
+        sla = [r for r in self.records if r["category"] == build.SLA_CATEGORY
+               and r["note"] != build.SALE_NOTE]
         self.assertEqual(len(sla), 589)
         self.assertEqual(sum(1 for r in sla if r["value"] is not None), 521)
         self.assertTrue(all(r["unit"] == "SGD/month" for r in sla))
@@ -220,6 +253,25 @@ class RecordTests(unittest.TestCase):
         self.assertEqual((dates[0], dates[-1]), ("2004-05-18", "2025-12-18"))
         # placeholder bidders are cleared
         self.assertTrue(all(r["party"] not in {"na", "NA", "n.a.", "No Award", "No Bidders", "-"} for r in sla))
+
+    def test_sla_sale_sites(self):
+        sale = [r for r in self.records if r["note"] == build.SALE_NOTE]
+        self.assertEqual(len(sale), 41)
+        self.assertEqual(build.SALE_NOTE, "Sale of site")
+        self.assertTrue(all(r["kind"] == "tender" for r in sale))
+        self.assertTrue(all(r["category"] == build.SLA_CATEGORY for r in sale))
+        self.assertTrue(all(r["agency"] == "Singapore Land Authority" for r in sale))
+        self.assertTrue(all(r["unit"] == "SGD" for r in sale))  # one-off sale price, not rent
+        self.assertTrue(all(r["ref"] == "" for r in sale))
+        # every sale row carries an award date and a price (no blanks in this source)
+        self.assertTrue(all(r["date"] for r in sale))
+        self.assertTrue(all(r["value"] is not None and r["value"] > 0 for r in sale))
+        self.assertTrue(all(r["party"] for r in sale))
+        dates = sorted(r["date"] for r in sale)
+        self.assertEqual((dates[0], dates[-1]), ("2002-05-10", "2025-06-28"))
+        self.assertEqual(round(sum(r["value"] for r in sale), 2), 463240554.87)
+        # State property is now 589 rental results + 41 sale results
+        self.assertEqual(sum(1 for r in self.records if r["category"] == build.SLA_CATEGORY), 630)
 
     def test_budget_lines(self):
         budget = [r for r in self.records if r["kind"] == "budget"]
@@ -237,14 +289,14 @@ class RecordTests(unittest.TestCase):
         expected = {
             "Others": 5804, "Construction & works": 3038, "Facilities & estate": 2348,
             "IT & digital": 2238, "Consultancy & professional": 1743, "Goods & equipment": 1716,
-            "Health & medical": 730, "Manpower & training": 601, "State property": 589,
+            "Health & medical": 730, "Manpower & training": 601, "State property": 630,
             "Transport & logistics": 246,
         }
         for name, count in expected.items():
             self.assertEqual(cats[name], count, name)
         gebiz_categories = sum(cats[c] for c in expected if c != build.SLA_CATEGORY)
         self.assertEqual(gebiz_categories, 18464)  # all GeBIZ rows (awards + no-award)
-        self.assertEqual(cats[build.SLA_CATEGORY], 589)  # all SLA rows
+        self.assertEqual(cats[build.SLA_CATEGORY], 630)  # all SLA rows (589 rentals + 41 sales)
 
     def test_derived_categories_are_documented(self):
         self.assertTrue(build.CATEGORY_RULES)
@@ -283,7 +335,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "b6ecc96c677f1df12f08eb2cbe163169dcf5178a6dc3c2daaf94b88b81046e3e")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
@@ -336,11 +388,11 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertEqual(meta["licence"], "Singapore Open Data Licence version 1.0")
         self.assertEqual(meta["licenceUrl"], "https://data.gov.sg/open-data-licence")
         self.assertEqual(meta["datasets"], 5628)
-        self.assertEqual(meta["records"], 20613)
+        self.assertEqual(meta["records"], 20654)
         self.assertEqual(meta["agencies"], 150)
         self.assertEqual(meta["categories"], 22)
         self.assertEqual(meta["catalogueSha256"], manifest["catalogue"]["sha256"])
-        self.assertEqual(len(meta["sources"]), 4)
+        self.assertEqual(len(meta["sources"]), 5)
         for info, src in zip(meta["sources"], sources.SOURCES):
             self.assertEqual(info["key"], src["key"])
             self.assertEqual(info["datasetId"], src["dataset_id"])
@@ -361,7 +413,7 @@ class EmbeddedPageTests(unittest.TestCase):
         d_rows = self.payload["D"]
         r_rows = self.payload["R"]
         self.assertEqual(len(d_rows), 5628)
-        self.assertEqual(len(r_rows), 20613)
+        self.assertEqual(len(r_rows), 20654)
         for row in d_rows:
             self.assertEqual(len(row), 10)
             self.assertRegex(row[0], r"^d_[0-9a-f]+$")
@@ -380,7 +432,7 @@ class EmbeddedPageTests(unittest.TestCase):
             self.assertTrue(0 <= row[6] < len(self.payload["UNITS"]))
             self.assertTrue(0 <= row[9] < len(self.payload["NOTE"]))
         kinds = collections.Counter(r[0] for r in r_rows)
-        self.assertEqual(kinds, {1: 17825, 2: 1228, 3: 1560})
+        self.assertEqual(kinds, {1: 17825, 2: 1269, 3: 1560})
 
     def test_page_is_self_contained_offline(self):
         html = self.html
@@ -413,7 +465,7 @@ class EmbeddedPageTests(unittest.TestCase):
         title = re.search(r"<title>(.*?)</title>", html, re.DOTALL).group(1)
         self.assertIn("5,628 datasets", title)
         self.assertIn("17,825 contract awards", title)
-        self.assertIn("1,228 tenders", title)
+        self.assertIn("1,269 tenders", title)
         self.assertIn("1,560 budget lines", title)
         self.assertIn("snapshot 2027-01-01", title)
         self.assertIn("Singapore Open Data Licence", html)

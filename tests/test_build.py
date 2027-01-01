@@ -178,6 +178,80 @@ class NormaliseTests(unittest.TestCase):
         self.assertEqual(keys, sorted(keys))
 
 
+class NormaliseSlaSaleSitesTests(unittest.TestCase):
+    """SLA Sale Sites rows: state land sold -> kind tender, unit SGD, note Sale of site."""
+
+    ROWS = [
+        {"date_of_launch": "30/11/2010", "date_of_tender_closing_or_auction": "28/12/2010",
+         "date_of_award": "12/1/2011", "location": " Lorong Chencharu Land Parcel 10 ",
+         "type_of_development_allowed": "Aquarium Fish Export Centre", "site_area": "5064.8",
+         "gross_floor_area": "na", "gross_plot_ratio": "na",
+         "name_of_successful_tenderer_or_bidder": "Sunbeam Aquarium (Pte) Ltd",
+         "successful_tender_or_auction_price": "289000", "remark": "na"},
+        {"date_of_award": "12/06/2004", "location": "Site B", "type_of_development_allowed": "na",
+         "name_of_successful_tenderer_or_bidder": "NA", "successful_tender_or_auction_price": "na"},
+        {"date_of_award": "not a date", "location": "Site C", "type_of_development_allowed": "",
+         "name_of_successful_tenderer_or_bidder": "Bidder C",
+         "successful_tender_or_auction_price": "1,234.5"},
+    ]
+
+    def test_row_shape_and_mapping(self):
+        records = build.normalise_sla_sale_sites(self.ROWS)
+        self.assertEqual(len(records), 3)
+        rec = records[0]
+        self.assertEqual(list(rec.keys()),
+                         ["kind", "title", "agency", "category", "date", "value", "unit",
+                          "party", "ref", "note"])
+        self.assertEqual(rec["kind"], "tender")
+        self.assertEqual(rec["title"], "Lorong Chencharu Land Parcel 10 — Aquarium Fish Export Centre")
+        self.assertEqual(rec["agency"], "Singapore Land Authority")
+        self.assertEqual(rec["category"], "State property")
+        self.assertEqual(rec["date"], "2011-01-12")   # day-first: 12 Jan 2011, not 1 Dec 2011
+        self.assertEqual(rec["value"], 289000)
+        self.assertEqual(rec["unit"], "SGD")          # one-off sale price, not SGD/month
+        self.assertEqual(rec["party"], "Sunbeam Aquarium (Pte) Ltd")
+        self.assertEqual(rec["ref"], "")
+        self.assertEqual(rec["note"], "Sale of site")
+
+    def test_placeholders_blank_and_fallbacks(self):
+        records = build.normalise_sla_sale_sites(self.ROWS)
+        self.assertEqual(records[1]["title"], "Site B")     # "na" type falls back to location
+        self.assertEqual(records[1]["date"], "2004-06-12")
+        self.assertEqual(records[1]["party"], "")           # "NA" tenderer cleared
+        self.assertIsNone(records[1]["value"])              # "na" price -> blank
+        self.assertEqual(records[2]["title"], "Site C")     # blank type falls back to location
+        self.assertEqual(records[2]["date"], "")            # unparseable date -> blank
+        self.assertEqual(records[1]["unit"], "SGD")
+
+    def test_committed_snapshot_award_dates_are_day_first(self):
+        """The evidence for using the day-first parser on this source."""
+        rows = build._read_csv(helpers.SNAPSHOT_DIR, "sla_sale_sites")
+        self.assertEqual(len(rows), 41)
+        self.assertEqual(sum(1 for r in rows if int(r["date_of_award"].split("/")[0]) > 12), 35)
+        # the sibling source's month-first parser reads only 6 of the 41 and blanks 35
+        self.assertEqual(sum(1 for r in rows if build.parse_sla_date(r["date_of_award"])), 6)
+        self.assertTrue(all(build.parse_dmy(r["date_of_award"]) for r in rows))
+        launched = [r for r in rows if r["date_of_launch"].strip().lower() != "na"]
+        self.assertEqual(len(launched), 30)
+        for r in launched:
+            self.assertLessEqual(build.parse_dmy(r["date_of_launch"]),
+                                 build.parse_dmy(r["date_of_tender_closing_or_auction"]))
+            self.assertLessEqual(build.parse_dmy(r["date_of_tender_closing_or_auction"]),
+                                 build.parse_dmy(r["date_of_award"]))
+
+    def test_snapshot_row_is_the_expected_sale(self):
+        records = build.normalise_records(helpers.SNAPSHOT_DIR)
+        hits = [r for r in records if r["note"] == build.SALE_NOTE
+                and r["title"].startswith("Lorong Chencharu Land Parcel 10")]
+        self.assertEqual(len(hits), 1)
+        rec = hits[0]
+        self.assertEqual(rec["title"], "Lorong Chencharu Land Parcel 10 — Aquarium Fish Export Centre")
+        self.assertEqual(rec["date"], "2011-01-12")
+        self.assertEqual(rec["value"], 289000)
+        self.assertEqual(rec["party"], "Sunbeam Aquarium (Pte) Ltd")
+        self.assertEqual(rec["agency"], "Singapore Land Authority")
+
+
 class NormaliseDatasetsTests(unittest.TestCase):
     def test_maps_fields_and_age(self):
         rows = [
@@ -280,7 +354,7 @@ class EncodePayloadTests(unittest.TestCase):
             [1, "C", 0, 0, "2025-01-01", 10, 0, "P", "R", 1],
             [2, "T", 1, 1, "2024-01-01", None, 1, "", "R2", 0],
         ])
-        self.assertEqual(len(meta["sources"]), 4)
+        self.assertEqual(len(meta["sources"]), 5)
         for info, src in zip(meta["sources"], sources.SOURCES):
             self.assertEqual(info["pageUrl"], "https://data.gov.sg/datasets/%s/view" % src["dataset_id"])
             self.assertEqual(info["records"], 0)
