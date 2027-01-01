@@ -535,3 +535,153 @@ def hash_ui_expectations() -> dict:
         "catContracts": cat_contracts["total"],
     }
 
+
+# ---------------------------------------------------------------------------
+# Award trend: contract awards per calendar year
+#
+# Mirrors yearlyTrend() / renderTrend() in templates/explorer.html so the
+# headless-browser "trend" mode compares real DOM output against independent
+# Python arithmetic over the committed snapshot.
+# ---------------------------------------------------------------------------
+
+TREND_EMPTY_TEXT = "No contract awards match this filter."
+TREND_HEADERS = ["Year", "Awards", "Awarded total", "Share of awarded total", "Relative to largest year"]
+TREND_OTHER_LABELS = {"dataset": "datasets", "tender": "tenders", "budget": "budget lines"}
+TREND_OTHER_ORDER = ("dataset", "tender", "budget")
+
+
+def yearly_totals(rows: list) -> dict:
+    """Calendar year -> (awards, awarded total) over ``rows`` (contract rows only).
+
+    Mirrors ``yearlyTrend()`` in ``templates/explorer.html``: only rows with
+    ``kind == "contract"`` count, the year is the first four digits of the row's
+    ISO ``date`` (a row without a four-digit year joins no year), and the
+    awarded total sums ``value`` with a blank value counting as 0. Returns an
+    ascending dict keyed by the four-digit year string.
+    """
+    totals: dict = {}
+    for r in rows:
+        if r["kind"] != "contract":
+            continue
+        year = (r["date"] or "")[:4]
+        if len(year) != 4 or not year.isdigit():
+            continue
+        count, total = totals.get(year, (0, 0.0))
+        totals[year] = (count + 1, total + (r["value"] or 0))
+    return dict(sorted(totals.items()))
+
+
+def trend_money_text(v: float) -> str:
+    """Mirror of money() in templates/explorer.html (S$ B / M / whole)."""
+    a = abs(v)
+    if a >= 1e9:
+        s = "S$%.2fB" % (a / 1e9)
+    elif a >= 1e6:
+        s = "S$%.2fM" % (a / 1e6)
+    else:
+        s = "S$" + "{:,.0f}".format(a)
+    return ("\u2212" if v < 0 else "") + s
+
+
+def trend_excluded_text(rows: list) -> str:
+    """The "Excluded from this trend: ..." sentence for the other collections."""
+    counts = {k: sum(1 for r in rows if r["kind"] == k) for k in TREND_OTHER_ORDER}
+    parts = ["{:,} {}".format(counts[k], TREND_OTHER_LABELS[k]) for k in TREND_OTHER_ORDER if counts[k] > 0]
+    return ("Excluded from this trend: " + ", ".join(parts) + ".") if parts else ""
+
+
+def expected_trend(**filters) -> dict:
+    """What the "Contract awards by year" block should render for these filters."""
+    exp = expected_filter(**{k: v for k, v in filters.items() if k != "sort"})
+    rows = exp["rows"]
+    totals = yearly_totals(rows)
+    grand = sum(total for _, total in totals.values())
+    largest = max((total for _, total in totals.values()), default=0.0)
+    rendered = []
+    for year, (count, total) in totals.items():
+        rendered.append({
+            "year": year,
+            "awards": "{:,}".format(count),
+            "total": trend_money_text(total),
+            "exact": "S${:,}".format(round(total)),
+            "share": "%.1f%%" % ((total / grand * 100) if grand > 0 else 0.0),
+            "bar": "%.1f%%" % ((total / largest * 100) if largest > 0 else 0.0),
+        })
+    return {
+        "empty": not rendered,
+        "emptyText": TREND_EMPTY_TEXT if not rendered else "",
+        "excludedText": "" if not rendered else trend_excluded_text(rows),
+        "rows": rendered,
+        "count": sum(count for count, _ in totals.values()),
+        "total": grand,
+    }
+
+
+def trend_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs trend``.
+
+    Every year row is recomputed from data/2027-01-01 with yearly_totals(); the
+    sanity assertions here pin the committed snapshot (the same figures the
+    review card measured on master).
+    """
+    hdb_agency = "Housing and Development Board"   # the GeBIZ contract agency label
+    all_contracts = expected_trend(kind="contract")
+    assert all_contracts["count"] == 17825, all_contracts["count"]
+    assert len(all_contracts["rows"]) == 6
+    assert [(r["year"], r["awards"], r["exact"]) for r in all_contracts["rows"]] == [
+        ("2021", "2,907", "S$16,939,105,220"),
+        ("2022", "3,325", "S$21,412,160,494"),
+        ("2023", "3,574", "S$20,570,179,922"),
+        ("2024", "3,407", "S$25,827,403,408"),
+        ("2025", "3,830", "S$33,648,739,613"),
+        ("2026", "782", "S$5,424,284,114"),
+    ], all_contracts["rows"]
+    assert all_contracts["rows"][-1]["total"] == "S$5.42B"
+    assert all_contracts["rows"][-1]["share"] == "4.4%"
+    assert all_contracts["rows"][-1]["bar"] == "16.1%"
+    assert all_contracts["rows"][-2]["bar"] == "100.0%"
+    assert all_contracts["excludedText"] == ""
+
+    hdb = expected_trend(kind="contract", agency=hdb_agency)
+    assert hdb["count"] == 1244, hdb["count"]
+    assert [(r["year"], r["awards"], r["exact"]) for r in hdb["rows"]] == [
+        ("2021", "134", "S$4,264,539,348"),
+        ("2022", "210", "S$4,653,049,480"),
+        ("2023", "312", "S$7,146,673,563"),
+        ("2024", "242", "S$6,579,872,479"),
+        ("2025", "294", "S$9,918,286,196"),
+        ("2026", "52", "S$807,730,489"),
+    ], hdb["rows"]
+
+    # The unfiltered view mixes all four collections: contract rows only in the
+    # totals, the rest counted in the "Excluded from this trend" sentence.
+    unfiltered = expected_trend()
+    assert unfiltered["count"] == 17825
+    assert unfiltered["rows"] == all_contracts["rows"]
+    assert unfiltered["excludedText"] == \
+        "Excluded from this trend: 5,628 datasets, 1,228 tenders, 1,560 budget lines.", unfiltered["excludedText"]
+
+    # Budget-only and tender-only filters contain no contract awards at all.
+    budget_only = expected_trend(kind="budget")
+    assert budget_only["empty"] and budget_only["rows"] == [] and budget_only["emptyText"] == TREND_EMPTY_TEXT
+    tender_only = expected_trend(kind="tender")
+    assert tender_only["empty"], tender_only["count"]
+
+    empty = expected_trend(q="zzzz-no-such-record-xyz")
+    assert empty["empty"] and empty["rows"] == []
+
+    return {
+        "headers": TREND_HEADERS,
+        "emptyText": TREND_EMPTY_TEXT,
+        "pinned2026": {"year": "2026", "awards": "782", "exact": "S$5,424,284,114"},
+        "cases": [
+            {"name": "all_contracts", "filters": {"kind": "contract"}, "expected": all_contracts},
+            {"name": "hdb_contracts", "filters": {"kind": "contract", "agency": hdb_agency},
+             "expected": hdb},
+            {"name": "unfiltered_all_collections", "filters": {}, "expected": unfiltered},
+            {"name": "budget_only_empty", "filters": {"kind": "budget"}, "expected": budget_only},
+            {"name": "tender_only_empty", "filters": {"kind": "tender"}, "expected": tender_only},
+            {"name": "empty_search", "filters": {"q": "zzzz-no-such-record-xyz"}, "expected": empty},
+        ],
+    }
+

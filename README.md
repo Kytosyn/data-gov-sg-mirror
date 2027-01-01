@@ -68,6 +68,46 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 
 ---
 
+## Contract awards by year
+
+Below the results pager the explorer breaks the current filter down by calendar
+year of the award date, so "is this agency's spend growing or shrinking?" is one
+look away:
+
+```
+Year  Awards  Awarded total  Share  Relative to largest year
+2024   3,407       S$25.83B  20.9%  ████████
+2025   3,830       S$33.65B  27.2%  ██████████
+2026     782        S$5.42B   4.4%  ██
+```
+
+- Filter first — agency, category, date range, value range or a search term —
+  then read the table: one row per calendar year present in the filtered
+  contract awards, ascending, with the number of awards (`Awards`), the awarded
+  total (`Awarded total`, hover a total for the exact figure in dollars, e.g.
+  `S$5,424,284,114`), its share of the filter's awarded total (`Share of awarded
+  total`, one decimal) and a bar whose width is the year's total ÷ the largest
+  year's total in that filter.
+- **Contract awards only.** The totals are computed over `kind=contract` rows of
+  the whole filtered set (every page, not just the 100 rows on screen). Tenders
+  (monthly rent), budget lines and dataset rows are a different measure and are
+  never summed in; when the filter also matches them the block says how many it
+  left out — `Excluded from this trend: 5,628 datasets, 1,228 tenders, 1,560
+  budget lines.`
+- Changing only the sort leaves every number unchanged. A filter with no
+  contract awards (for example `kind=budget`) shows
+  `No contract awards match this filter.` instead of an empty table.
+- **Partial years:** award dates in this snapshot run 2021-04-01 → 2026-03-31,
+  so 2021 and 2026 are part-year figures — compare 2022–2025 with each other
+  rather than with the two edges.
+- Example: `index.html#kind=contract&agency=Housing%20and%20Development%20Board`
+  gives HDB's spend per year (2025: 294 awards, S$9.92B, 29.7%).
+- Pinned by `tests/test_trend.py` and the headless-browser `trend` mode of
+  `tests/ui_browser_check.mjs`, which compares the rendered year rows against
+  `yearly_totals()` in `tests/helpers.py`.
+
+---
+
 ## What's better than data.gov.sg
 
 | Feature | data.gov.sg | This archive |
@@ -82,6 +122,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
 | Shareable deep links | — | ✅ filters, sort and page live in the URL hash |
+| Award trend by year | — (no time breakdown) | ✅ contract awards per calendar year — count, awarded total, share and relative bar — for whatever the filters select |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
 
 ---

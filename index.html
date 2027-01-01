@@ -837,6 +837,31 @@ body { margin: 0; }
 
 .sgd-noscript { margin: var(--kyt-space-4) 0; }
 
+/* ---------- Award trend: contract awards per calendar year ---------- */
+.sgd-trend {
+  background: var(--kyt-surface); border: 1px solid var(--kyt-border);
+  border-radius: var(--kyt-radius-lg); padding: var(--kyt-space-4);
+  margin-top: var(--kyt-space-4);
+}
+.sgd-trend__title { margin: 0; }
+.sgd-trend__scope { margin: var(--kyt-space-1) 0 var(--kyt-space-3); }
+.sgd-trend__body { overflow-x: auto; }
+.sgd-trend__excluded, .sgd-trend__empty {
+  margin: 0 0 var(--kyt-space-3);
+  font-size: var(--kyt-type-body-sm-size); line-height: var(--kyt-type-body-sm-line);
+  color: var(--kyt-text-muted);
+}
+.sgd-trend__table { min-width: 0; }
+.sgd-trend__caption {
+  caption-side: top; text-align: left; padding: 0 0 var(--kyt-space-1);
+  font-weight: var(--kyt-font-weight-semibold); color: var(--kyt-text-secondary);
+}
+.sgd-trend__barcell { min-width: 120px; }
+.sgd-trend__bar {
+  height: 10px; border-radius: var(--kyt-radius-sm); min-width: 2px;
+  background: var(--kyt-accent);
+}
+
 /* ---------- Footer ---------- */
 .sgd-footer {
   border-top: 1px solid var(--kyt-border);
@@ -949,6 +974,11 @@ body { margin: 0; }
       <span id="pinfo" class="kyt-caption"></span>
       <button id="next" type="button" class="kyt-btn kyt-btn--secondary kyt-btn--sm">Next →</button>
     </nav>
+    <section class="sgd-trend" id="trend" role="region" aria-label="Contract awards by year">
+      <h2 class="kyt-h4 sgd-trend__title">Contract awards by year</h2>
+      <p class="kyt-caption sgd-trend__scope">Contract awards only — awarded value in SGD, grouped by the calendar year of the award date and computed over every row that matches the current filter, not just the visible page. Tenders (monthly rent) and budget lines are a different measure and are never summed with contract awards.</p>
+      <div class="sgd-trend__body" id="trend-body"></div>
+    </section>
   </div>
 </main>
 <footer class="sgd-footer">
@@ -1131,6 +1161,117 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     if (!r.cat) return '<span class="a-none">—</span>';
     var badge = FMT_BADGE[r.cat] || "kyt-badge--plain";
     return '<span class="tag t-fmt kyt-badge ' + badge + '">' + esc(r.cat) + "</span>";
+  }
+
+  // ---------- Award trend: contract awards per calendar year ---------------
+  // Computed from state.rows (every page, not the rendered slice) and only
+  // over kind === "contract" rows: SLA tenders are monthly rent and budget
+  // lines are a different measure, so nothing else enters the totals. The year
+  // is the first four digits of the row's ISO date. Contract: docs/ARCHITECTURE.md
+  // "Award trend by year".
+  var TREND_OTHER_LABEL = { dataset: "datasets", tender: "tenders", budget: "budget lines" };
+  var TREND_OTHER_ORDER = ["dataset", "tender", "budget"];
+  var TREND_EMPTY_TEXT = "No contract awards match this filter.";
+
+  function trendShareText(value, total) {
+    return (total > 0 ? value / total * 100 : 0).toFixed(1) + "%";
+  }
+
+  // Filtered rows -> per-year contract award totals, ascending by year, plus
+  // the counts of the other collections present in the same filtered set.
+  function yearlyTrend(rows) {
+    var byYear = {};
+    var out = { years: [], count: 0, total: 0, max: 0,
+      other: { dataset: 0, tender: 0, budget: 0 } };
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.kind !== "contract") {
+        if (out.other[r.kind] != null) out.other[r.kind] += 1;
+        continue;
+      }
+      var year = String(r.date == null ? "" : r.date).slice(0, 4);
+      if (!/^\d{4}$/.test(year)) continue;        // an undated award joins no year
+      var e = byYear[year];
+      if (!e) { e = { year: year, awards: 0, total: 0 }; byYear[year] = e; }
+      var v = r.value == null ? 0 : r.value;
+      e.awards += 1;
+      e.total += v;
+      out.count += 1;
+      out.total += v;
+    }
+    Object.keys(byYear).sort().forEach(function (y) {
+      var e = byYear[y];
+      if (e.total > out.max) out.max = e.total;
+      out.years.push(e);
+    });
+    return out;
+  }
+
+  function trendEl(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  // Built with DOM APIs and textContent only (data strings never reach markup).
+  function renderTrend(rows) {
+    var body = $("trend-body");
+    while (body.firstChild) body.removeChild(body.firstChild);
+    var trend = yearlyTrend(rows);
+    if (!trend.count) {
+      var empty = trendEl("p", "sgd-trend__empty", TREND_EMPTY_TEXT);
+      empty.id = "trend-empty";
+      body.appendChild(empty);
+      return;
+    }
+    var otherParts = [];
+    TREND_OTHER_ORDER.forEach(function (k) {
+      if (trend.other[k] > 0) {
+        otherParts.push(trend.other[k].toLocaleString("en-SG") + " " + TREND_OTHER_LABEL[k]);
+      }
+    });
+    if (otherParts.length) {
+      var ex = trendEl("p", "sgd-trend__excluded",
+        "Excluded from this trend: " + otherParts.join(", ") + ".");
+      ex.id = "trend-excluded";
+      body.appendChild(ex);
+    }
+    var table = trendEl("table", "kyt-table kyt-table--compact sgd-trend__table");
+    table.id = "trend-table";
+    table.appendChild(trendEl("caption", "kyt-caption sgd-trend__caption",
+      "Contract awards by calendar year for the current filter"));
+    var thead = document.createElement("thead");
+    var htr = document.createElement("tr");
+    [{ text: "Year" }, { text: "Awards", num: true }, { text: "Awarded total", num: true },
+     { text: "Share of awarded total", num: true }, { text: "Relative to largest year" }]
+      .forEach(function (h) {
+        var th = trendEl("th", h.num ? "kyt-table__num" : "", h.text);
+        th.setAttribute("scope", "col");
+        htr.appendChild(th);
+      });
+    thead.appendChild(htr);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    trend.years.forEach(function (y) {
+      var tr = document.createElement("tr");
+      tr.appendChild(trendEl("td", "kyt-table__primary sgd-date", y.year));
+      tr.appendChild(trendEl("td", "kyt-table__num", y.awards.toLocaleString("en-SG")));
+      var totalCell = trendEl("td", "kyt-table__num", money(y.total));
+      // Exact figure on hover; the cell keeps the compact S$ B / M formatter.
+      totalCell.title = "S$" + Math.round(y.total).toLocaleString("en-US");
+      tr.appendChild(totalCell);
+      tr.appendChild(trendEl("td", "kyt-table__num", trendShareText(y.total, trend.total)));
+      var barCell = trendEl("td", "sgd-trend__barcell");
+      var bar = trendEl("div", "sgd-trend__bar");
+      bar.setAttribute("aria-hidden", "true");
+      bar.style.width = (trend.max > 0 ? y.total / trend.max * 100 : 0).toFixed(1) + "%";
+      barCell.appendChild(bar);
+      tr.appendChild(barCell);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    body.appendChild(table);
   }
 
   // ---- URL-hash state -----------------------------------------------------
@@ -1391,6 +1532,7 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     }
     $("prev").disabled = state.page === 0;
     $("next").disabled = state.page >= pages - 1;
+    renderTrend(out);
   }
 
   ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {

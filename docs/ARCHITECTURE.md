@@ -287,6 +287,9 @@ vanilla JavaScript in the page.
 - **Stat tiles**: matching count, per-collection counts, agencies seen, total
   records in the archive (`role="status"`, `aria-live="polite"`,
   `aria-atomic="true"`).
+- **Award trend by year**: the `#trend` region below the pager groups the
+  filtered contract awards by calendar year — count, awarded total, share and a
+  relative bar (see §6.3).
 - **Keyboard**: every control is labelled and reachable, focus is visible, and
   `/` focuses the search box when focus is not already inside a control.
 - **Not in the explorer yet**: snapshot diff / change history (backlog).
@@ -358,6 +361,47 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   pushState, validation, docs) and the `hash` mode of
   `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
   URLs, Next, reload on page 2, Back/Forward, clamping).
+
+### 6.3 Award trend by year
+
+The `#trend` region (`<section role="region" aria-label="Contract awards by
+year">`) answers "is this agency's spend growing or shrinking?" for whatever
+the filters select. It sits below the pager inside `main` and is rebuilt at the
+end of every `render()` — filter change, sort change, paging and hash restore.
+
+- **Source**: `yearlyTrend(state.rows)` — the whole filtered set, every page,
+  never the rendered 100-row slice. Only `kind === "contract"` rows enter a
+  year; the year is the first four digits of the row's ISO `date` (a contract
+  row without a four-digit year joins no year) and the awarded total sums
+  `value`, with a blank value counting as 0.
+- **Never mixed**: tenders are monthly rent, budget lines are S$ millions
+  scaled to SGD and dataset rows carry no value; none of them are summed with
+  contract awards. When the filtered set also contains them, the region states
+  how many it left out — `Excluded from this trend: 5,628 datasets, 1,228
+  tenders, 1,560 budget lines.` (`#trend-excluded`).
+- **Columns**: one row per calendar year present, ascending — `Year` (4 digits),
+  `Awards` (count), `Awarded total` (`money()`, S$ B / M / whole; the cell's
+  `title` carries the exact figure, e.g. `S$5,424,284,114`), `Share of awarded
+  total` (one decimal, e.g. `27.2%`) and `Relative to largest year`, a
+  `.sgd-trend__bar` `div` whose width is the year's total ÷ the largest year's
+  total in the current filter. The bar is `aria-hidden`; the numbers carry the
+  meaning. `templates/explorer.css` styles it with design tokens only.
+- **Empty state**: when no contract awards match the filter the region shows one
+  sentence, `No contract awards match this filter.` (`#trend-empty`), and no
+  table at all — never an empty table or `NaN`.
+- **Markup**: built with DOM APIs and `textContent` (no new `innerHTML` write),
+  a `<table>` with a `<caption>` and `scope="col"` headers, Kytosyn
+  design-system classes only, no inline colours and no new dependency.
+  `#stats`'s `aria-live` is untouched — the trend region is not a live region.
+- **Speed**: in headless Chromium, filtering all 17,825 contract awards and
+  re-rendering the trend measured 13–41 ms across runs; the unfiltered 26,241
+  rows 20–60 ms — far inside the 1 s budget.
+- **Pinned by**: `tests/test_trend.py` (template labels, `yearly_totals` rules,
+  the committed snapshot's figures) and the `trend` mode of
+  `tests/ui_browser_check.mjs` (rendered year rows compared against
+  `tests/helpers.py::yearly_totals()` for all contract awards and for
+  `kind=contract&agency=Housing and Development Board`, the pinned 2026 row,
+  sort-only invariance, the empty state and the sub-second render).
 
 ---
 

@@ -992,10 +992,129 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "trend": contract awards by calendar year for the current filter
+// ---------------------------------------------------------------------------
+
+const READ_TREND_STATE = `(() => {
+  const region = document.getElementById("trend");
+  const body = document.getElementById("trend-body");
+  const table = body ? body.querySelector("table") : null;
+  const rows = table ? Array.from(table.querySelectorAll("tbody tr")).map((tr) => {
+    const cells = Array.from(tr.children);
+    const bar = tr.querySelector(".sgd-trend__bar");
+    return {
+      year: cells[0] ? cells[0].textContent.trim() : "",
+      awards: cells[1] ? cells[1].textContent.trim() : "",
+      total: cells[2] ? cells[2].textContent.trim() : "",
+      exact: cells[2] ? (cells[2].getAttribute("title") || "") : "",
+      share: cells[3] ? cells[3].textContent.trim() : "",
+      bar: bar ? parseFloat(bar.style.width).toFixed(1) + "%" : "",
+    };
+  }) : [];
+  const heads = table ? Array.from(table.querySelectorAll("thead th")).map((th) => ({
+    text: th.textContent.trim(), scope: th.getAttribute("scope"),
+  })) : [];
+  const caption = table && table.querySelector("caption") ? table.querySelector("caption").textContent.trim() : "";
+  const emptyEl = document.getElementById("trend-empty");
+  const excludedEl = document.getElementById("trend-excluded");
+  return {
+    present: !!region,
+    role: region ? region.getAttribute("role") : null,
+    label: region ? region.getAttribute("aria-label") : null,
+    heading: region && region.querySelector("h2") ? region.querySelector("h2").textContent.trim() : "",
+    caption,
+    heads,
+    rows,
+    tableCount: body ? body.querySelectorAll("table").length : 0,
+    text: body ? body.textContent : "",
+    emptyText: emptyEl ? emptyEl.textContent.trim() : "",
+    excludedText: excludedEl ? excludedEl.textContent.trim() : "",
+    statsLive: (() => { const s = document.getElementById("stats"); return s ? s.getAttribute("aria-live") : null; })(),
+  };
+})()`;
+
+async function runTrend(page, expect, checks, obs) {
+  await page.goto(pageUrl(process.argv[3]));
+  const initial = await page.evaluate(READ_TREND_STATE);
+  obs.initial = { present: initial.present, label: initial.label, rows: initial.rows.length,
+    excluded: initial.excludedText };
+
+  // -- the region itself ----------------------------------------------------
+  checks.add("trend region present with role=region", initial.present && initial.role === "region",
+    JSON.stringify({ present: initial.present, role: initial.role }));
+  checks.equal("trend region is labelled", initial.label, "Contract awards by year");
+  checks.equal("trend heading", initial.heading, "Contract awards by year");
+  checks.add("trend table has a caption", initial.caption.length > 0, initial.caption);
+  checks.equal("trend header cells carry scope=col", initial.heads.map((h) => h.scope),
+    expect.headers.map(() => "col"));
+  checks.equal("trend header labels", initial.heads.map((h) => h.text), expect.headers);
+  checks.equal("stats aria-live is untouched", initial.statsLive, "polite");
+
+  // -- every case: rendered year rows vs Python yearly_totals() ------------
+  for (const c of expect.cases) {
+    await setFilters(page, c.filters);
+    const state = await page.evaluate(READ_TREND_STATE);
+    obs[c.name] = { rows: state.rows.length, empty: state.emptyText, excluded: state.excludedText };
+    if (c.expected.empty) {
+      checks.equal(`${c.name}: empty sentence shown`, state.emptyText, c.expected.emptyText);
+      checks.equal(`${c.name}: no table rendered`, state.tableCount, 0);
+      checks.equal(`${c.name}: no year rows`, state.rows.length, 0);
+      checks.add(`${c.name}: trend text has no NaN or undefined`,
+        !/NaN|undefined/.test(state.text), state.text.slice(0, 200));
+    } else {
+      checks.equal(`${c.name}: empty sentence absent`, state.emptyText, "");
+      checks.equal(`${c.name}: year rows match yearly_totals()`, state.rows, c.expected.rows);
+      checks.equal(`${c.name}: excluded collections line`, state.excludedText, c.expected.excludedText);
+      checks.add(`${c.name}: trend text has no NaN or undefined`,
+        !/NaN|undefined/.test(state.text), state.text.slice(0, 200));
+    }
+  }
+
+  // -- case (a): the 2026 row pinned explicitly ----------------------------
+  await setFilters(page, { kind: "contract" });
+  const allContracts = await page.evaluate(READ_TREND_STATE);
+  const row2026 = allContracts.rows.find((r) => r.year === expect.pinned2026.year) || {};
+  checks.equal("all contract awards: 2026 awards", row2026.awards, expect.pinned2026.awards);
+  checks.equal("all contract awards: 2026 exact awarded total", row2026.exact, expect.pinned2026.exact);
+  checks.equal("all contract awards: year rows ascending",
+    allContracts.rows.map((r) => r.year), allContracts.rows.map((r) => r.year).slice().sort());
+
+  // -- sorting alone must not move any number -------------------------------
+  for (const sort of ["value-desc", "value-asc", "title-asc", "agency-asc", "date-asc"]) {
+    await setFilters(page, { kind: "contract", sort });
+    const sorted = await page.evaluate(READ_TREND_STATE);
+    checks.equal(`sort=${sort} alone leaves the trend rows unchanged`, sorted.rows, allContracts.rows);
+    checks.equal(`sort=${sort} alone leaves the excluded line unchanged`, sorted.excludedText,
+      allContracts.excludedText);
+  }
+
+  // -- the largest filtered set renders well under 1 s ----------------------
+  for (const [name, filters] of [["all 17,825 contract awards", { kind: "contract" }],
+                                 ["all 26,241 rows", {}]]) {
+    const measured = await timeFilters(page, filters);
+    obs[`time:${name}`] = measured;
+    checks.add(`trend render speed: ${name} under 1000 ms`, measured.ms < 1000,
+      `${measured.ms.toFixed(1)} ms`);
+    const after = await page.evaluate(READ_TREND_STATE);
+    checks.equal(`trend stays populated after timing ${name}`, after.rows, expect.cases[0].expected.rows);
+  }
+
+  // -- paging does not change the trend; back to a clean state --------------
+  await setFilters(page, { kind: "contract" });
+  await page.evaluate(`document.getElementById("next").click(); true`);
+  const page2 = await page.evaluate(READ_TREND_STATE);
+  checks.equal("paging keeps the whole-filter trend rows", page2.rows, allContracts.rows);
+  await setFilters(page, {});
+
+  checks.add("no console errors or uncaught exceptions (trend mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "trend"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|trend> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1140,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "trend") {
+      await runTrend(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }
