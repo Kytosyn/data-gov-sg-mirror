@@ -287,6 +287,11 @@ def normalise_expenditure(rows: list) -> list:
     return out
 
 
+def _scale_millions(millions):
+    """S$ millions -> whole SGD (existing budget convention; None stays None)."""
+    return None if millions is None else _number(str(millions * 1_000_000))
+
+
 def normalise_fiscal(rows: list) -> list:
     out = []
     for r in rows:
@@ -310,12 +315,87 @@ def normalise_fiscal(rows: list) -> list:
     return out
 
 
+def normalise_operating_revenue(rows: list) -> list:
+    """Government Operating Revenue: one row per FY x basis x class x type."""
+    out = []
+    for r in rows:
+        fy = (r.get("financial_year") or "").strip()
+        basis = (r.get("actual_revised_estimated") or "").strip()
+        cls = (r.get("class") or "").strip()
+        kind = (r.get("type") or "").strip()
+        millions = _number(r.get("amount_in_millions"))
+        out.append({
+            "kind": "budget",
+            "title": f"{kind}: {cls} revenue, FY{fy} ({basis})",
+            "agency": sources.BY_KEY["government_operating_revenue"]["publisher"],
+            "category": cls,
+            "date": f"{fy}-04-01" if re.fullmatch(r"\d{4}", fy) else "",
+            "value": _scale_millions(millions),
+            "unit": "SGD",
+            "party": "",
+            "ref": "",
+            "note": f"FY{fy} {basis}".strip(),
+        })
+    return out
+
+
+def normalise_expenditure_by_type(rows: list) -> list:
+    """Government Expenditure by Type: FY x basis x type x category x class, S$ millions."""
+    out = []
+    for r in rows:
+        fy = (r.get("financial_year") or "").strip()
+        basis = (r.get("actual_revised_estimated") or "").strip()
+        kind = (r.get("type") or "").strip()
+        category = (r.get("category") or "").strip()
+        cls = (r.get("class") or "").strip()
+        millions = _number(r.get("amount"))
+        out.append({
+            "kind": "budget",
+            "title": f"{cls}: {kind} expenditure, FY{fy} ({basis})",
+            "agency": sources.BY_KEY["government_expenditure_by_type"]["publisher"],
+            "category": category,
+            "date": f"{fy}-04-01" if re.fullmatch(r"\d{4}", fy) else "",
+            "value": _scale_millions(millions),
+            "unit": "SGD",
+            "party": "",
+            "ref": "",
+            "note": f"FY{fy} {basis}".strip(),
+        })
+    return out
+
+
+def normalise_statutory_funds(rows: list) -> list:
+    """Spending from Statutory and Trust Funds: FY x basis x fund, S$ millions."""
+    out = []
+    for r in rows:
+        fy = (r.get("financial_year") or "").strip()
+        basis = (r.get("actual_revised_estimated") or "").strip()
+        fund = (r.get("fund") or "").strip()
+        millions = _number(r.get("amount"))
+        out.append({
+            "kind": "budget",
+            "title": f"{fund}, FY{fy} ({basis})",
+            "agency": sources.BY_KEY["government_statutory_funds"]["publisher"],
+            "category": "Statutory and Trust Funds",
+            "date": f"{fy}-04-01" if re.fullmatch(r"\d{4}", fy) else "",
+            "value": _scale_millions(millions),
+            "unit": "SGD",
+            "party": "",
+            "ref": "",
+            "note": f"FY{fy} {basis}".strip(),
+        })
+    return out
+
+
 def normalise_records(snapshot_dir: str) -> list:
     records = []
     records += normalise_gebiz(_read_csv(snapshot_dir, "gebiz_procurement"))
     records += normalise_sla(_read_csv(snapshot_dir, "sla_tender_results"))
     records += normalise_expenditure(_read_csv(snapshot_dir, "government_total_expenditure"))
     records += normalise_fiscal(_read_csv(snapshot_dir, "government_fiscal_position"))
+    records += normalise_operating_revenue(_read_csv(snapshot_dir, "government_operating_revenue"))
+    records += normalise_expenditure_by_type(_read_csv(snapshot_dir, "government_expenditure_by_type"))
+    records += normalise_statutory_funds(_read_csv(snapshot_dir, "government_statutory_funds"))
     records.sort(key=lambda r: (KINDS.index(r["kind"]), r["date"], r["ref"], r["title"], r["value"] or 0))
     return records
 

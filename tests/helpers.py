@@ -50,6 +50,16 @@ SOURCE_FIELDS = {
         "year_of_balance", "actual_revised_estimated", "category", "item",
         "amount_in_millions", "percent_of_GDP",
     ],
+    "government_operating_revenue": [
+        "financial_year", "actual_revised_estimated", "class", "type",
+        "amount_in_millions", "percent_of_gdp",
+    ],
+    "government_expenditure_by_type": [
+        "financial_year", "actual_revised_estimated", "type", "category", "class", "amount",
+    ],
+    "government_statutory_funds": [
+        "financial_year", "actual_revised_estimated", "fund", "amount",
+    ],
 }
 
 # Field names in the payload the UI filters on, in template order.
@@ -210,6 +220,18 @@ def make_hostile_snapshot(base_dir: str) -> str:
         "government_fiscal_position": [
             {"year_of_balance": "2025", "actual_revised_estimated": "Revised", "category": "<b>cat</b>",
              "item": "<u>item</u>", "amount_in_millions": "-2"},
+        ],
+        "government_operating_revenue": [
+            {"financial_year": "2025", "actual_revised_estimated": "Actual", "class": "<i>Tax</i>",
+             "type": "<script>window.__xss=11</script>", "amount_in_millions": "7"},
+        ],
+        "government_expenditure_by_type": [
+            {"financial_year": "2025", "actual_revised_estimated": "Actual", "type": "<b>Operating</b>",
+             "category": "<svg onload=window.__xss=12>", "class": "<u>class</u>", "amount": "3"},
+        ],
+        "government_statutory_funds": [
+            {"financial_year": "2024", "actual_revised_estimated": "Actual",
+             "fund": HOSTILE_AGENCY, "amount": "1,234"},
         ],
     }
     return make_fixture_snapshot(snap, datasets=datasets, source_rows=source_rows)
@@ -533,5 +555,29 @@ def hash_ui_expectations() -> dict:
         "stale": stale["total"],
         "cat": cat,
         "catContracts": cat_contracts["total"],
+    }
+
+
+def mof_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs mof`` (the three MOF tables).
+
+    Pins the rows the three budget tables added in t_614f8573 must surface for:
+    q=Corporate Income Tax, q=Coastal and Flood Protection Fund and kind=budget.
+    """
+    records = snapshot()["records"]
+    cit_title = "Corporate Income Tax: Tax revenue, FY1997 (Actual)"
+    coastal_title = "Coastal and Flood Protection Fund, FY2024 (Actual)"
+    cit = next(r for r in records if r["kind"] == "budget" and r["title"] == cit_title)
+    coastal = next(r for r in records if r["kind"] == "budget" and r["title"] == coastal_title)
+    assert cit["value"] == 6_809_000_000 and cit["date"] == "1997-04-01" and cit["note"] == "FY1997 Actual"
+    assert coastal["value"] == 215_000_000 and coastal["date"] == "2024-04-01" and coastal["note"] == "FY2024 Actual"
+    budget = expected_filter(kind="budget")
+    assert budget["total"] == 2318, budget["total"]
+    return {
+        "cit": {"title": cit_title, "value": cit["value"], "date": cit["date"],
+                "category": cit["category"], "note": cit["note"]},
+        "coastal": {"title": coastal_title, "value": coastal["value"], "date": coastal["date"],
+                    "category": coastal["category"], "note": coastal["note"]},
+        "budgetRows": budget["total"],
     }
 

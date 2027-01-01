@@ -44,7 +44,7 @@ class FakeAPI:
 
 
 def fixture_api() -> FakeAPI:
-    """Routes the two recorded catalogue pages and the four recorded sources."""
+    """Routes the two recorded catalogue pages and every recorded source."""
     api = FakeAPI()
     api.add(sources.CATALOGUE_PAGE_URL.format(page=1), helpers.read_fixture_bytes("catalogue_page_1.json"))
     api.add(sources.CATALOGUE_PAGE_URL.format(page=2), helpers.read_fixture_bytes("catalogue_page_2.json"))
@@ -331,8 +331,8 @@ class RefreshSnapshotTests(unittest.TestCase):
             self.assertEqual(info["file"], "sources/" + src["file"])
             self.assertEqual(info["records"], 3)
 
-        # ingestion order / rate limiting: 10 s between the four downloads
-        self.assertEqual(self.sleeps, [refresh.DOWNLOAD_PAUSE_SECONDS] * 3)
+        # ingestion order / rate limiting: 10 s between the seven downloads
+        self.assertEqual(self.sleeps, [refresh.DOWNLOAD_PAUSE_SECONDS] * (len(sources.SOURCES) - 1))
         initiate = sources.DOWNLOAD_INITIATE_URL.format(dataset_id=sources.SOURCES[0]["dataset_id"])
         self.assertIn(initiate, self.api.calls)
 

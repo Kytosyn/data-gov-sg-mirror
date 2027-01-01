@@ -1,0 +1,435 @@
+financial_year,actual_revised_estimated,class,type,amount_in_millions,percent_of_gdp
+1997,Actual,Tax,Asset Taxes,2335,0.016
+1997,Actual,Tax,Betting Taxes,1296,0.009
+1997,Actual,Tax,Corporate Income Tax,6809,0.045
+1997,Actual,Tax,"Customs, Excise and Carbon Taxes",1633,0.011
+1997,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2201,0.015
+1997,Actual,Tax,Goods and Services Tax,1927,0.013
+1997,Actual,Tax,Motor Vehicle Taxes,1743,0.012
+1997,Actual,Tax,Other Taxes,2194,0.015
+1997,Actual,Others,Others,2170,0.014
+1997,Actual,Tax,Personal Income Tax,2348,0.016
+1997,Actual,Tax,Stamp Duty,1688,0.011
+1997,Actual,Tax,Statutory Boards' Contributions,702,0.005
+1997,Actual,Fees and Charges,Vehicle Quota Premiums,1799,0.012
+1997,Actual,Tax,Withholding Tax,337,0.002
+1998,Actual,Tax,Asset Taxes,1529,0.011
+1998,Actual,Tax,Betting Taxes,1272,0.009
+1998,Actual,Tax,Corporate Income Tax,6256,0.044
+1998,Actual,Tax,"Customs, Excise and Carbon Taxes",1566,0.011
+1998,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),1881,0.013
+1998,Actual,Tax,Goods and Services Tax,1657,0.012
+1998,Actual,Tax,Motor Vehicle Taxes,1205,0.009
+1998,Actual,Tax,Other Taxes,2037,0.014
+1998,Actual,Others,Others,3208,0.023
+1998,Actual,Tax,Personal Income Tax,2959,0.021
+1998,Actual,Tax,Stamp Duty,953,0.007
+1998,Actual,Tax,Statutory Boards' Contributions,1800,0.013
+1998,Actual,Fees and Charges,Vehicle Quota Premiums,1271,0.009
+1998,Actual,Tax,Withholding Tax,316,0.002
+1999,Actual,Tax,Asset Taxes,1314,0.009
+1999,Actual,Tax,Betting Taxes,1373,0.009
+1999,Actual,Tax,Corporate Income Tax,6565,0.044
+1999,Actual,Tax,"Customs, Excise and Carbon Taxes",1574,0.01
+1999,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2051,0.014
+1999,Actual,Tax,Goods and Services Tax,1995,0.013
+1999,Actual,Tax,Motor Vehicle Taxes,1719,0.011
+1999,Actual,Tax,Other Taxes,1489,0.01
+1999,Actual,Others,Others,3458,0.023
+1999,Actual,Tax,Personal Income Tax,3040,0.02
+1999,Actual,Tax,Stamp Duty,1413,0.009
+1999,Actual,Tax,Statutory Boards' Contributions,1676,0.011
+1999,Actual,Fees and Charges,Vehicle Quota Premiums,2513,0.017
+1999,Actual,Tax,Withholding Tax,467,0.003
+2000,Actual,Tax,Asset Taxes,1606,0.01
+2000,Actual,Tax,Betting Taxes,1494,0.009
+2000,Actual,Tax,Corporate Income Tax,8316,0.049
+2000,Actual,Tax,"Customs, Excise and Carbon Taxes",1847,0.011
+2000,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2545,0.015
+2000,Actual,Tax,Goods and Services Tax,2121,0.013
+2000,Actual,Tax,Motor Vehicle Taxes,2506,0.015
+2000,Actual,Tax,Other Taxes,1259,0.007
+2000,Actual,Others,Others,162,0.001
+2000,Actual,Tax,Personal Income Tax,3544,0.021
+2000,Actual,Tax,Stamp Duty,1257,0.007
+2000,Actual,Tax,Statutory Boards' Contributions,1192,0.007
+2000,Actual,Fees and Charges,Vehicle Quota Premiums,3105,0.018
+2000,Actual,Tax,Withholding Tax,486,0.003
+2001,Actual,Tax,Asset Taxes,1518,0.009
+2001,Actual,Tax,Betting Taxes,1575,0.01
+2001,Actual,Tax,Corporate Income Tax,7821,0.049
+2001,Actual,Tax,"Customs, Excise and Carbon Taxes",1803,0.011
+2001,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2045,0.013
+2001,Actual,Tax,Goods and Services Tax,2134,0.013
+2001,Actual,Tax,Motor Vehicle Taxes,1972,0.012
+2001,Actual,Tax,Other Taxes,1181,0.007
+2001,Actual,Others,Others,190,0.001
+2001,Actual,Tax,Personal Income Tax,3732,0.023
+2001,Actual,Tax,Stamp Duty,758,0.005
+2001,Actual,Tax,Statutory Boards' Contributions,862,0.005
+2001,Actual,Fees and Charges,Vehicle Quota Premiums,2089,0.013
+2001,Actual,Tax,Withholding Tax,815,0.005
+2002,Actual,Tax,Asset Taxes,1308,0.008
+2002,Actual,Tax,Betting Taxes,1550,0.009
+2002,Actual,Tax,Corporate Income Tax,6822,0.041
+2002,Actual,Tax,"Customs, Excise and Carbon Taxes",1730,0.01
+2002,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2027,0.012
+2002,Actual,Tax,Goods and Services Tax,2165,0.013
+2002,Actual,Tax,Motor Vehicle Taxes,1446,0.009
+2002,Actual,Tax,Other Taxes,1114,0.007
+2002,Actual,Others,Others,162,0.001
+2002,Actual,Tax,Personal Income Tax,3423,0.02
+2002,Actual,Tax,Stamp Duty,695,0.004
+2002,Actual,Tax,Statutory Boards' Contributions,625,0.004
+2002,Actual,Fees and Charges,Vehicle Quota Premiums,1778,0.011
+2002,Actual,Tax,Withholding Tax,626,0.004
+2003,Actual,Tax,Asset Taxes,1512,0.009
+2003,Actual,Tax,Betting Taxes,1524,0.009
+2003,Actual,Tax,Corporate Income Tax,5922,0.034
+2003,Actual,Tax,"Customs, Excise and Carbon Taxes",1901,0.011
+2003,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),1949,0.011
+2003,Actual,Tax,Goods and Services Tax,2957,0.017
+2003,Actual,Tax,Motor Vehicle Taxes,1486,0.009
+2003,Actual,Tax,Other Taxes,1108,0.006
+2003,Actual,Others,Others,321,0.002
+2003,Actual,Tax,Personal Income Tax,3133,0.018
+2003,Actual,Tax,Stamp Duty,743,0.004
+2003,Actual,Tax,Statutory Boards' Contributions,488,0.003
+2003,Actual,Fees and Charges,Vehicle Quota Premiums,1543,0.009
+2003,Actual,Tax,Withholding Tax,729,0.004
+2004,Actual,Tax,Asset Taxes,2058,0.01
+2004,Actual,Tax,Betting Taxes,1534,0.008
+2004,Actual,Tax,Corporate Income Tax,6107,0.031
+2004,Actual,Tax,"Customs, Excise and Carbon Taxes",1924,0.01
+2004,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2110,0.011
+2004,Actual,Tax,Goods and Services Tax,3470,0.017
+2004,Actual,Tax,Motor Vehicle Taxes,1392,0.007
+2004,Actual,Tax,Other Taxes,1137,0.006
+2004,Actual,Others,Others,305,0.002
+2004,Actual,Tax,Personal Income Tax,3132,0.016
+2004,Actual,Tax,Stamp Duty,815,0.004
+2004,Actual,Tax,Statutory Boards' Contributions,1405,0.007
+2004,Actual,Fees and Charges,Vehicle Quota Premiums,1257,0.006
+2004,Actual,Tax,Withholding Tax,824,0.004
+2005,Actual,Tax,Asset Taxes,1910,0.009
+2005,Actual,Tax,Betting Taxes,967,0.004
+2005,Actual,Tax,Corporate Income Tax,7340,0.034
+2005,Actual,Tax,"Customs, Excise and Carbon Taxes",1974,0.009
+2005,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),1925,0.009
+2005,Actual,Tax,Goods and Services Tax,3815,0.018
+2005,Actual,Tax,Motor Vehicle Taxes,1432,0.007
+2005,Actual,Tax,Other Taxes,321,0.001
+2005,Actual,Others,Others,238,0.001
+2005,Actual,Tax,Personal Income Tax,3425,0.016
+2005,Actual,Tax,Stamp Duty,1177,0.005
+2005,Actual,Tax,Statutory Boards' Contributions,1249,0.006
+2005,Actual,Fees and Charges,Vehicle Quota Premiums,1501,0.007
+2005,Actual,Tax,Withholding Tax,898,0.004
+2006,Actual,Tax,Asset Taxes,2112,0.009
+2006,Actual,Tax,Betting Taxes,2015,0.008
+2006,Actual,Tax,Corporate Income Tax,8474,0.035
+2006,Actual,Tax,"Customs, Excise and Carbon Taxes",1887,0.008
+2006,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2109,0.009
+2006,Actual,Tax,Goods and Services Tax,3978,0.016
+2006,Actual,Tax,Motor Vehicle Taxes,1745,0.007
+2006,Actual,Tax,Other Taxes,94,0
+2006,Actual,Others,Others,259,0.001
+2006,Actual,Tax,Personal Income Tax,3743,0.015
+2006,Actual,Tax,Stamp Duty,1384,0.006
+2006,Actual,Tax,Statutory Boards' Contributions,955,0.004
+2006,Actual,Fees and Charges,Vehicle Quota Premiums,1571,0.006
+2006,Actual,Tax,Withholding Tax,964,0.004
+2007,Actual,Tax,Asset Taxes,2582,0.009
+2007,Actual,Tax,Betting Taxes,3677,0.013
+2007,Actual,Tax,Corporate Income Tax,9250,0.033
+2007,Actual,Tax,"Customs, Excise and Carbon Taxes",1985,0.007
+2007,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2956,0.011
+2007,Actual,Tax,Goods and Services Tax,6165,0.022
+2007,Actual,Tax,Motor Vehicle Taxes,2189,0.008
+2007,Actual,Tax,Other Taxes,674,0.002
+2007,Actual,Others,Others,115,0
+2007,Actual,Tax,Personal Income Tax,4537,0.016
+2007,Actual,Tax,Stamp Duty,1698,0.006
+2007,Actual,Tax,Statutory Boards' Contributions,1683,0.006
+2007,Actual,Fees and Charges,Vehicle Quota Premiums,1714,0.006
+2007,Actual,Tax,Withholding Tax,1150,0.004
+2008,Actual,Tax,Asset Taxes,2904,0.011
+2008,Actual,Tax,Betting Taxes,1432,0.005
+2008,Actual,Tax,Corporate Income Tax,10554,0.039
+2008,Actual,Tax,"Customs, Excise and Carbon Taxes",2065,0.008
+2008,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2845,0.011
+2008,Actual,Tax,Goods and Services Tax,6487,0.024
+2008,Actual,Tax,Motor Vehicle Taxes,1835,0.007
+2008,Actual,Tax,Other Taxes,367,0.001
+2008,Actual,Others,Others,165,0.001
+2008,Actual,Tax,Personal Income Tax,5414,0.02
+2008,Actual,Tax,Stamp Duty,1930,0.007
+2008,Actual,Tax,Statutory Boards' Contributions,2143,0.008
+2008,Actual,Fees and Charges,Vehicle Quota Premiums,1771,0.007
+2008,Actual,Tax,Withholding Tax,1176,0.004
+2009,Actual,Tax,Asset Taxes,1987,0.007
+2009,Actual,Tax,Betting Taxes,2386,0.008
+2009,Actual,Tax,Corporate Income Tax,9551,0.032
+2009,Actual,Tax,"Customs, Excise and Carbon Taxes",2125,0.007
+2009,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2142,0.007
+2009,Actual,Tax,Goods and Services Tax,6914,0.023
+2009,Actual,Tax,Motor Vehicle Taxes,1856,0.006
+2009,Actual,Tax,Other Taxes,623,0.002
+2009,Actual,Others,Others,165,0.001
+2009,Actual,Tax,Personal Income Tax,6114,0.021
+2009,Actual,Tax,Stamp Duty,2410,0.008
+2009,Actual,Tax,Statutory Boards' Contributions,410,0.001
+2009,Actual,Fees and Charges,Vehicle Quota Premiums,1727,0.006
+2009,Actual,Tax,Withholding Tax,1137,0.004
+2010,Actual,Tax,Asset Taxes,2803,0.008
+2010,Actual,Tax,Betting Taxes,3277,0.01
+2010,Actual,Tax,Corporate Income Tax,10687,0.032
+2010,Actual,Tax,"Customs, Excise and Carbon Taxes",2049,0.006
+2010,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2384,0.007
+2010,Actual,Tax,Goods and Services Tax,8198,0.024
+2010,Actual,Tax,Motor Vehicle Taxes,1851,0.006
+2010,Actual,Tax,Other Taxes,1602,0.005
+2010,Actual,Others,Others,226,0.001
+2010,Actual,Tax,Personal Income Tax,6470,0.019
+2010,Actual,Tax,Stamp Duty,2706,0.008
+2010,Actual,Tax,Statutory Boards' Contributions,573,0.002
+2010,Actual,Fees and Charges,Vehicle Quota Premiums,2279,0.007
+2010,Actual,Tax,Withholding Tax,957,0.003
+2011,Actual,Tax,Asset Taxes,3902,0.011
+2011,Actual,Tax,Betting Taxes,3175,0.009
+2011,Actual,Tax,Corporate Income Tax,12096,0.034
+2011,Actual,Tax,"Customs, Excise and Carbon Taxes",2133,0.006
+2011,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2587,0.007
+2011,Actual,Tax,Goods and Services Tax,8687,0.024
+2011,Actual,Tax,Motor Vehicle Taxes,1920,0.005
+2011,Actual,Tax,Other Taxes,2112,0.006
+2011,Actual,Others,Others,302,0.001
+2011,Actual,Tax,Personal Income Tax,6871,0.019
+2011,Actual,Tax,Stamp Duty,3307,0.009
+2011,Actual,Tax,Statutory Boards' Contributions,353,0.001
+2011,Actual,Fees and Charges,Vehicle Quota Premiums,2373,0.007
+2011,Actual,Tax,Withholding Tax,1258,0.004
+2012,Actual,Tax,Asset Taxes,3768,0.01
+2012,Actual,Tax,Betting Taxes,4310,0.012
+2012,Actual,Tax,Corporate Income Tax,12821,0.035
+2012,Actual,Tax,"Customs, Excise and Carbon Taxes",2142,0.006
+2012,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2708,0.007
+2012,Actual,Tax,Goods and Services Tax,9038,0.024
+2012,Actual,Tax,Motor Vehicle Taxes,1803,0.005
+2012,Actual,Tax,Other Taxes,2572,0.007
+2012,Actual,Others,Others,416,0.001
+2012,Actual,Tax,Personal Income Tax,7714,0.021
+2012,Actual,Tax,Stamp Duty,4342,0.012
+2012,Actual,Tax,Statutory Boards' Contributions,539,0.001
+2012,Actual,Fees and Charges,Vehicle Quota Premiums,2305,0.006
+2012,Actual,Tax,Withholding Tax,1337,0.004
+2013,Actual,Tax,Asset Taxes,4182,0.011
+2013,Actual,Tax,Betting Taxes,3930,0.01
+2013,Actual,Tax,Corporate Income Tax,12680,0.033
+2013,Actual,Tax,"Customs, Excise and Carbon Taxes",2189,0.006
+2013,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),2903,0.007
+2013,Actual,Tax,Goods and Services Tax,9513,0.025
+2013,Actual,Tax,Motor Vehicle Taxes,1655,0.004
+2013,Actual,Tax,Other Taxes,2722,0.007
+2013,Actual,Others,Others,250,0.001
+2013,Actual,Tax,Personal Income Tax,7688,0.02
+2013,Actual,Tax,Stamp Duty,5248,0.014
+2013,Actual,Tax,Statutory Boards' Contributions,530,0.001
+2013,Actual,Fees and Charges,Vehicle Quota Premiums,2379,0.006
+2013,Actual,Tax,Withholding Tax,1152,0.003
+2014,Actual,Tax,Asset Taxes,4341,0.011
+2014,Actual,Tax,Betting Taxes,2784,0.007
+2014,Actual,Tax,Corporate Income Tax,13372,0.033
+2014,Actual,Tax,"Customs, Excise and Carbon Taxes",2540,0.006
+2014,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3011,0.007
+2014,Actual,Tax,Goods and Services Tax,10215,0.025
+2014,Actual,Tax,Motor Vehicle Taxes,1603,0.004
+2014,Actual,Tax,Other Taxes,3394,0.008
+2014,Actual,Others,Others,324,0.001
+2014,Actual,Tax,Personal Income Tax,8927,0.022
+2014,Actual,Tax,Stamp Duty,6097,0.015
+2014,Actual,Tax,Statutory Boards' Contributions,516,0.001
+2014,Actual,Fees and Charges,Vehicle Quota Premiums,2591,0.006
+2014,Actual,Tax,Withholding Tax,1126,0.003
+2015,Actual,Tax,Asset Taxes,4455,0.01
+2015,Actual,Tax,Betting Taxes,2769,0.006
+2015,Actual,Tax,Corporate Income Tax,13815,0.032
+2015,Actual,Tax,"Customs, Excise and Carbon Taxes",2833,0.007
+2015,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3249,0.008
+2015,Actual,Tax,Goods and Services Tax,10345,0.024
+2015,Actual,Tax,Motor Vehicle Taxes,1760,0.004
+2015,Actual,Tax,Other Taxes,5425,0.013
+2015,Actual,Others,Others,502,0.001
+2015,Actual,Tax,Personal Income Tax,9235,0.022
+2015,Actual,Tax,Stamp Duty,5876,0.014
+2015,Actual,Tax,Statutory Boards' Contributions,438,0.001
+2015,Actual,Fees and Charges,Vehicle Quota Premiums,2719,0.006
+2015,Actual,Tax,Withholding Tax,1402,0.003
+2016,Actual,Tax,Asset Taxes,4360,0.01
+2016,Actual,Tax,Betting Taxes,3279,0.007
+2016,Actual,Tax,Corporate Income Tax,13602,0.03
+2016,Actual,Tax,"Customs, Excise and Carbon Taxes",2730,0.006
+2016,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3209,0.007
+2016,Actual,Tax,Goods and Services Tax,11078,0.025
+2016,Actual,Tax,Motor Vehicle Taxes,2148,0.005
+2016,Actual,Tax,Other Taxes,6551,0.015
+2016,Actual,Others,Others,506,0.001
+2016,Actual,Tax,Personal Income Tax,10526,0.023
+2016,Actual,Tax,Stamp Duty,6045,0.013
+2016,Actual,Tax,Statutory Boards' Contributions,775,0.002
+2016,Actual,Fees and Charges,Vehicle Quota Premiums,2682,0.006
+2016,Actual,Tax,Withholding Tax,1474,0.003
+2017,Actual,Tax,Asset Taxes,4440,0.009
+2017,Actual,Tax,Betting Taxes,4905,0.01
+2017,Actual,Tax,Corporate Income Tax,14944,0.031
+2017,Actual,Tax,"Customs, Excise and Carbon Taxes",3133,0.007
+2017,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3279,0.007
+2017,Actual,Tax,Goods and Services Tax,10960,0.023
+2017,Actual,Tax,Motor Vehicle Taxes,2153,0.004
+2017,Actual,Tax,Other Taxes,5796,0.012
+2017,Actual,Others,Others,378,0.001
+2017,Actual,Tax,Personal Income Tax,10724,0.022
+2017,Actual,Tax,Stamp Duty,6019,0.013
+2017,Actual,Tax,Statutory Boards' Contributions,4866,0.01
+2017,Actual,Fees and Charges,Vehicle Quota Premiums,2688,0.006
+2017,Actual,Tax,Withholding Tax,1532,0.003
+2018,Actual,Tax,Asset Taxes,4649,0.009
+2018,Actual,Tax,Betting Taxes,2664,0.005
+2018,Actual,Tax,Corporate Income Tax,16032,0.031
+2018,Actual,Tax,"Customs, Excise and Carbon Taxes",3075,0.006
+2018,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3490,0.007
+2018,Actual,Tax,Goods and Services Tax,11137,0.022
+2018,Actual,Tax,Motor Vehicle Taxes,2623,0.005
+2018,Actual,Tax,Other Taxes,6629,0.013
+2018,Actual,Others,Others,430,0.001
+2018,Actual,Tax,Personal Income Tax,11706,0.023
+2018,Actual,Tax,Stamp Duty,4607,0.009
+2018,Actual,Tax,Statutory Boards' Contributions,1490,0.003
+2018,Actual,Fees and Charges,Vehicle Quota Premiums,3616,0.007
+2018,Actual,Tax,Withholding Tax,1590,0.003
+2019,Actual,Tax,Asset Taxes,4762,0.009
+2019,Actual,Tax,Betting Taxes,2620,0.005
+2019,Actual,Tax,Corporate Income Tax,16732,0.033
+2019,Actual,Tax,"Customs, Excise and Carbon Taxes",3264,0.006
+2019,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3409,0.007
+2019,Actual,Tax,Goods and Services Tax,11164,0.022
+2019,Actual,Tax,Motor Vehicle Taxes,2419,0.005
+2019,Actual,Tax,Other Taxes,6683,0.013
+2019,Actual,Others,Others,354,0.001
+2019,Actual,Tax,Personal Income Tax,12368,0.024
+2019,Actual,Tax,Stamp Duty,4199,0.008
+2019,Actual,Tax,Statutory Boards' Contributions,1798,0.004
+2019,Actual,Fees and Charges,Vehicle Quota Premiums,2865,0.006
+2019,Actual,Tax,Withholding Tax,1637,0.003
+2020,Actual,Tax,Asset Taxes,3128,0.006
+2020,Actual,Tax,Betting Taxes,1722,0.003
+2020,Actual,Tax,Corporate Income Tax,16112,0.033
+2020,Actual,Tax,"Customs, Excise and Carbon Taxes",3582,0.007
+2020,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3181,0.006
+2020,Actual,Tax,Foreign Worker Levy,3113,0.006
+2020,Actual,Tax,Goods and Services Tax,10346,0.021
+2020,Actual,Tax,Motor Vehicle Taxes,2133,0.004
+2020,Actual,Tax,Other Taxes,156,0
+2020,Actual,Others,Others,489,0.001
+2020,Actual,Tax,Personal Income Tax,12748,0.026
+2020,Actual,Tax,Stamp Duty,3896,0.008
+2020,Actual,Tax,Statutory Boards' Contributions,2519,0.005
+2020,Actual,Fees and Charges,Vehicle Quota Premiums,2297,0.005
+2020,Actual,Tax,Water Conservation Tax,336,0.001
+2020,Actual,Tax,Withholding Tax,1618,0.003
+2021,Actual,Tax,Asset Taxes,4672,0.007
+2021,Actual,Tax,Betting Taxes,2313,0.004
+2021,Actual,Tax,Corporate Income Tax,18196,0.029
+2021,Actual,Tax,"Customs, Excise and Carbon Taxes",3750,0.006
+2021,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3610,0.006
+2021,Actual,Tax,Foreign Worker Levy,4675,0.007
+2021,Actual,Tax,Goods and Services Tax,12628,0.02
+2021,Actual,Tax,Motor Vehicle Taxes,2226,0.004
+2021,Actual,Tax,Other Taxes,271,0
+2021,Actual,Others,Others,898,0.001
+2021,Actual,Tax,Personal Income Tax,14223,0.023
+2021,Actual,Tax,Stamp Duty,6762,0.011
+2021,Actual,Tax,Statutory Boards' Contributions,2855,0.005
+2021,Actual,Fees and Charges,Vehicle Quota Premiums,3218,0.005
+2021,Actual,Tax,Water Conservation Tax,332,0.001
+2021,Actual,Tax,Withholding Tax,1859,0.003
+2022,Actual,Tax,Asset Taxes,5095,0.007
+2022,Actual,Tax,Betting Taxes,2766,0.004
+2022,Actual,Tax,Corporate Income Tax,23072,0.033
+2022,Actual,Tax,"Customs, Excise and Carbon Taxes",3460,0.005
+2022,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3946,0.006
+2022,Actual,Tax,Foreign Worker Levy,5599,0.008
+2022,Actual,Tax,Goods and Services Tax,14093,0.02
+2022,Actual,Tax,Motor Vehicle Taxes,2163,0.003
+2022,Actual,Tax,Other Taxes,1092,0.002
+2022,Actual,Others,Others,598,0.001
+2022,Actual,Tax,Personal Income Tax,15524,0.022
+2022,Actual,Tax,Stamp Duty,5950,0.008
+2022,Actual,Tax,Statutory Boards' Contributions,1451,0.002
+2022,Actual,Fees and Charges,Vehicle Quota Premiums,3763,0.005
+2022,Actual,Tax,Water Conservation Tax,334,0
+2022,Actual,Tax,Withholding Tax,2108,0.003
+2023,Actual,Tax,Asset Taxes,5937,0.008
+2023,Actual,Tax,Betting Taxes,3174,0.005
+2023,Actual,Tax,Corporate Income Tax,28986,0.041
+2023,Actual,Tax,"Customs, Excise and Carbon Taxes",3301,0.005
+2023,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),4058,0.006
+2023,Actual,Tax,Foreign Worker Levy,6429,0.009
+2023,Actual,Tax,Goods and Services Tax,16648,0.024
+2023,Actual,Tax,Motor Vehicle Taxes,2108,0.003
+2023,Actual,Tax,Other Taxes,1155,0.002
+2023,Actual,Others,Others,565,0.001
+2023,Actual,Tax,Personal Income Tax,17510,0.025
+2023,Actual,Tax,Stamp Duty,5806,0.008
+2023,Actual,Tax,Statutory Boards' Contributions,748,0.001
+2023,Actual,Fees and Charges,Vehicle Quota Premiums,4489,0.006
+2023,Actual,Tax,Water Conservation Tax,336,0
+2023,Actual,Tax,Withholding Tax,2190,0.003
+2024,Actual,Tax,Asset Taxes,6640,0.009
+2024,Actual,Tax,Betting Taxes,3229,0.004
+2024,Actual,Tax,Corporate Income Tax,30927,0.04
+2024,Actual,Tax,"Customs, Excise and Carbon Taxes",3425,0.004
+2024,Actual,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),4675,0.006
+2024,Actual,Tax,Foreign Worker Levy,6751,0.009
+2024,Actual,Tax,Goods and Services Tax,20044,0.026
+2024,Actual,Tax,Motor Vehicle Taxes,2425,0.003
+2024,Actual,Tax,Other Taxes,1427,0.002
+2024,Actual,Others,Others,590,0.001
+2024,Actual,Tax,Personal Income Tax,19058,0.025
+2024,Actual,Tax,Stamp Duty,6579,0.008
+2024,Actual,Tax,Statutory Boards' Contributions,642,0.001
+2024,Actual,Fees and Charges,Vehicle Quota Premiums,6379,0.008
+2024,Actual,Tax,Water Conservation Tax,361,0
+2024,Actual,Tax,Withholding Tax,2369,0.003
+2025,Revised,Tax,Asset Taxes,6987,0.009
+2025,Revised,Tax,Betting Taxes,3628,0.005
+2025,Revised,Tax,Corporate Income Tax,35243,0.044
+2025,Revised,Tax,"Customs, Excise and Carbon Taxes",3982,0.005
+2025,Revised,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),5475,0.007
+2025,Revised,Tax,Foreign Worker Levy,7143,0.009
+2025,Revised,Tax,Goods and Services Tax,21303,0.027
+2025,Revised,Tax,Motor Vehicle Taxes,2389,0.003
+2025,Revised,Tax,Other Taxes,3983,0.005
+2025,Revised,Others,Others,893,0.001
+2025,Revised,Tax,Personal Income Tax,20640,0.026
+2025,Revised,Tax,Stamp Duty,6798,0.008
+2025,Revised,Tax,Statutory Boards' Contributions,840,0.001
+2025,Revised,Fees and Charges,Vehicle Quota Premiums,8660,0.011
+2025,Revised,Tax,Water Conservation Tax,405,0.001
+2025,Revised,Tax,Withholding Tax,2492,0.003
+2026,Estimated,Tax,Asset Taxes,7318,0.009
+2026,Estimated,Tax,Betting Taxes,3772,0.004
+2026,Estimated,Tax,Corporate Income Tax,37768,0.045
+2026,Estimated,Tax,"Customs, Excise and Carbon Taxes",4155,0.005
+2026,Estimated,Fees and Charges,Fees and Charges (Excluding Vehicle Quota Premiums),3904,0.005
+2026,Estimated,Tax,Foreign Worker Levy,7455,0.009
+2026,Estimated,Tax,Goods and Services Tax,22255,0.026
+2026,Estimated,Tax,Motor Vehicle Taxes,2800,0.003
+2026,Estimated,Tax,Other Taxes,1634,0.002
+2026,Estimated,Others,Others,2008,0.002
+2026,Estimated,Tax,Personal Income Tax,21797,0.026
+2026,Estimated,Tax,Stamp Duty,6919,0.008
+2026,Estimated,Tax,Statutory Boards' Contributions,508,0.001
+2026,Estimated,Fees and Charges,Vehicle Quota Premiums,9424,0.011
+2026,Estimated,Tax,Water Conservation Tax,410,0
+2026,Estimated,Tax,Withholding Tax,2625,0.003

@@ -25,6 +25,9 @@ Datasets archived in this snapshot
 | SLA Tender and Bidding Results Information | `d_2057d332317dd0d045e392fe4e9aca57` | Singapore Land Authority | `data/2027-01-01/sources/sla_tender_results.csv` | 589 |
 | Government Total Expenditure | `d_00f95040967791729d51bd7cd6af2355` | Ministry of Finance | `data/2027-01-01/sources/government_total_expenditure.csv` | 1,200 |
 | Government Fiscal Position | `d_0f0800a6b2b4b391daffcd88b2cc97fd` | Ministry of Finance | `data/2027-01-01/sources/government_fiscal_position.csv` | 360 |
+| Government Operating Revenue | `d_d6cd701a67607ac9d4f3d469d8c815e5` | Ministry of Finance | `data/2027-01-01/sources/government_operating_revenue.csv` | 434 |
+| Government Expenditure by Type | `d_6a804a6860b5c51af08df679a71bc190` | Ministry of Finance | `data/2027-01-01/sources/government_expenditure_by_type.csv` | 240 |
+| Spending from Statutory and Trust Funds | `d_503841b8a2c76e8900f8d6395de43873` | Ministry of Finance | `data/2027-01-01/sources/government_statutory_funds.csv` | 84 |
 
 Also archived: the data.gov.sg dataset catalogue — 5,628 dataset records across
 563 listing pages, published by 74 agencies — retrieved through the public

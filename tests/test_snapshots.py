@@ -46,7 +46,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_manifest_matches_source_registry(self):
         manifest = helpers.snapshot()["manifest"]
-        self.assertEqual(len(manifest["sources"]), 4)
+        self.assertEqual(len(manifest["sources"]), 7)
         for src in sources.SOURCES:
             self.assertEqual(manifest["sources"][src["key"]]["datasetId"], src["dataset_id"])
 
@@ -146,17 +146,17 @@ class RecordTests(unittest.TestCase):
 
     def test_total_and_kind_counts(self):
         kinds = collections.Counter(r["kind"] for r in self.records)
-        self.assertEqual(dict(kinds), {"contract": 17825, "budget": 1560, "tender": 1228})
-        self.assertEqual(len(self.records), 20613)
-        self.assertEqual(len(self.records) + 5628, 26241)
+        self.assertEqual(dict(kinds), {"contract": 17825, "budget": 2318, "tender": 1228})
+        self.assertEqual(len(self.records), 21371)
+        self.assertEqual(len(self.records) + 5628, 26999)
         self.assertEqual(self.payload["META"]["byKind"],
-                         {"dataset": 5628, "contract": 17825, "tender": 1228, "budget": 1560})
+                         {"dataset": 5628, "contract": 17825, "tender": 1228, "budget": 2318})
 
     def test_record_schema(self):
         ag = set(self.payload["AG"])
         cat = set(self.payload["CAT"])
         self.assertEqual(len(ag), 150)
-        self.assertEqual(len(cat), 22)
+        self.assertEqual(len(cat), 28)
         required = {"kind", "title", "agency", "category", "date", "value", "unit", "party", "ref", "note"}
         for r in self.records:
             self.assertEqual(set(r.keys()), required)
@@ -202,7 +202,7 @@ class RecordTests(unittest.TestCase):
     def test_no_award_tenders(self):
         no_award = [r for r in self.records if r["kind"] == "tender" and r["category"] != build.SLA_CATEGORY]
         self.assertEqual(len(no_award), 639)
-        self.assertEqual(len(self.records) - 17825 - 1560, 1228)  # 639 GeBIZ + 589 SLA
+        self.assertEqual(len(self.records) - 17825 - 2318, 1228)  # 639 GeBIZ + 589 SLA
         for r in no_award:
             self.assertIsNone(r["value"])
             self.assertEqual(r["party"], "")
@@ -223,17 +223,71 @@ class RecordTests(unittest.TestCase):
 
     def test_budget_lines(self):
         budget = [r for r in self.records if r["kind"] == "budget"]
-        self.assertEqual(len(budget), 1560)
+        self.assertEqual(len(budget), 2318)
         self.assertTrue(all(r["unit"] == "SGD" for r in budget))
         self.assertTrue(all(r["agency"] == "Ministry of Finance" for r in budget))
-        self.assertEqual(sum(1 for r in budget if r["date"].startswith("1997")), 52)
-        self.assertEqual(sum(1 for r in budget if r["date"].startswith("2026")), 52)
+        self.assertEqual(sum(1 for r in budget if r["date"].startswith("1997")), 74)
+        self.assertEqual(sum(1 for r in budget if r["date"].startswith("2026")), 104)
         negatives = [r for r in budget if r["value"] is not None and r["value"] < 0]
         self.assertEqual(len(negatives), 49)
         self.assertTrue(all(r["category"] == "Balance" for r in negatives))
 
+    def test_mof_operating_revenue_table(self):
+        rev = [r for r in self.records if r["kind"] == "budget" and " revenue, FY" in r["title"]]
+        self.assertEqual(len(rev), 434)
+        self.assertTrue(all(r["agency"] == "Ministry of Finance" for r in rev))
+        self.assertEqual({r["category"] for r in rev}, {"Tax", "Fees and Charges", "Others"})
+        self.assertEqual(sum(1 for r in rev if r["category"] == "Tax"), 344)
+        self.assertEqual(sum(1 for r in rev if r["category"] == "Fees and Charges"), 60)
+        self.assertEqual(sum(1 for r in rev if r["category"] == "Others"), 30)
+        self.assertEqual(sorted({r["date"][:4] for r in rev})[0], "1997")
+        self.assertEqual(sorted({r["date"][:4] for r in rev})[-1], "2026")
+        # FY1997 Actual sums to S$29,182 M; Fiscal Position's aggregate Operating
+        # Revenue line is S$29,181 M — a 1 S$M rounding difference.
+        total_1997 = sum(r["value"] for r in rev if r["note"] == "FY1997 Actual")
+        self.assertEqual(total_1997, 29_182_000_000)
+        fiscal = next(r for r in self.records if r["title"] == "Operating Revenue: Revenue, 1997 (Actual)")
+        self.assertEqual(fiscal["value"], 29_181_000_000)
+        self.assertLessEqual(abs(total_1997 - fiscal["value"]), 1_000_000)
+        cit = next(r for r in rev if r["note"] == "FY1997 Actual"
+                   and r["title"] == "Corporate Income Tax: Tax revenue, FY1997 (Actual)")
+        self.assertEqual(cit["value"], 6_809_000_000)
+        self.assertEqual(cit["date"], "1997-04-01")
+        self.assertEqual(cit["unit"], "SGD")
+
+    def test_mof_expenditure_by_type_table(self):
+        rows = [r for r in self.records if r["kind"] == "budget"
+                and r["category"] in {"Running Cost", "Transfers", "Development Expenditure"}]
+        self.assertEqual(len(rows), 240)
+        self.assertEqual({r["category"] for r in rows},
+                         {"Running Cost", "Transfers", "Development Expenditure"})
+        self.assertTrue(any(": Development expenditure, FY" in r["title"] for r in rows))
+        self.assertTrue(any(": Operating expenditure, FY" in r["title"] for r in rows))
+        manpower = [r for r in rows if r["title"].startswith("Expenditure on Manpower: ")
+                    and r["note"] == "FY1997 Actual"]
+        self.assertEqual(len(manpower), 1)
+        self.assertEqual(manpower[0]["title"], "Expenditure on Manpower: Operating expenditure, FY1997 (Actual)")
+        self.assertEqual(manpower[0]["value"], 3_063_000_000)
+        self.assertEqual(manpower[0]["date"], "1997-04-01")
+
+    def test_mof_statutory_and_trust_funds_table(self):
+        funds = [r for r in self.records if r["category"] == "Statutory and Trust Funds"]
+        self.assertEqual(len(funds), 84)
+        self.assertEqual(len({r["title"].split(", FY")[0] for r in funds}), 28)
+        self.assertEqual(sorted({r["date"][:4] for r in funds}), ["2024", "2025", "2026"])
+        coastal = next(r for r in funds if r["title"] == "Coastal and Flood Protection Fund, FY2024 (Actual)")
+        self.assertEqual(coastal["value"], 215_000_000)
+        self.assertEqual(coastal["note"], "FY2024 Actual")
+        gst = next(r for r in funds if r["title"] == "GST Voucher Fund, FY2024 (Actual)")
+        self.assertEqual(gst["value"], 3_904_000_000)  # source "3,904" has a thousands separator
+        self.assertEqual(gst["agency"], "Ministry of Finance")
+        self.assertEqual(gst["unit"], "SGD")
+
     def test_category_totals(self):
-        cats = collections.Counter(r["category"] for r in self.records)
+        # The procurement classifier distribution covers the non-budget rows only:
+        # budget categories are the publishers' own labels (classes, categories,
+        # sectors, fund type), one of which is also called "Others".
+        cats = collections.Counter(r["category"] for r in self.records if r["kind"] != "budget")
         expected = {
             "Others": 5804, "Construction & works": 3038, "Facilities & estate": 2348,
             "IT & digital": 2238, "Consultancy & professional": 1743, "Goods & equipment": 1716,
@@ -242,9 +296,16 @@ class RecordTests(unittest.TestCase):
         }
         for name, count in expected.items():
             self.assertEqual(cats[name], count, name)
+        self.assertEqual(sum(cats.values()), 19053)  # all contract and tender rows
         gebiz_categories = sum(cats[c] for c in expected if c != build.SLA_CATEGORY)
         self.assertEqual(gebiz_categories, 18464)  # all GeBIZ rows (awards + no-award)
         self.assertEqual(cats[build.SLA_CATEGORY], 589)  # all SLA rows
+        budget_cats = collections.Counter(r["category"] for r in self.records if r["kind"] == "budget")
+        self.assertEqual(budget_cats["Tax"], 344)
+        self.assertEqual(budget_cats["Running Cost"], 90)
+        self.assertEqual(budget_cats["Transfers"], 90)
+        self.assertEqual(budget_cats["Development Expenditure"], 60)
+        self.assertEqual(budget_cats["Statutory and Trust Funds"], 84)
 
     def test_derived_categories_are_documented(self):
         self.assertTrue(build.CATEGORY_RULES)
@@ -283,7 +344,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "518b318aee996fabe55cf2bd432d7c7a6479b23c8c7555cc7ad112a380c62d3b")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
@@ -336,11 +397,11 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertEqual(meta["licence"], "Singapore Open Data Licence version 1.0")
         self.assertEqual(meta["licenceUrl"], "https://data.gov.sg/open-data-licence")
         self.assertEqual(meta["datasets"], 5628)
-        self.assertEqual(meta["records"], 20613)
+        self.assertEqual(meta["records"], 21371)
         self.assertEqual(meta["agencies"], 150)
-        self.assertEqual(meta["categories"], 22)
+        self.assertEqual(meta["categories"], 28)
         self.assertEqual(meta["catalogueSha256"], manifest["catalogue"]["sha256"])
-        self.assertEqual(len(meta["sources"]), 4)
+        self.assertEqual(len(meta["sources"]), 7)
         for info, src in zip(meta["sources"], sources.SOURCES):
             self.assertEqual(info["key"], src["key"])
             self.assertEqual(info["datasetId"], src["dataset_id"])
@@ -361,7 +422,7 @@ class EmbeddedPageTests(unittest.TestCase):
         d_rows = self.payload["D"]
         r_rows = self.payload["R"]
         self.assertEqual(len(d_rows), 5628)
-        self.assertEqual(len(r_rows), 20613)
+        self.assertEqual(len(r_rows), 21371)
         for row in d_rows:
             self.assertEqual(len(row), 10)
             self.assertRegex(row[0], r"^d_[0-9a-f]+$")
@@ -380,7 +441,7 @@ class EmbeddedPageTests(unittest.TestCase):
             self.assertTrue(0 <= row[6] < len(self.payload["UNITS"]))
             self.assertTrue(0 <= row[9] < len(self.payload["NOTE"]))
         kinds = collections.Counter(r[0] for r in r_rows)
-        self.assertEqual(kinds, {1: 17825, 2: 1228, 3: 1560})
+        self.assertEqual(kinds, {1: 17825, 2: 1228, 3: 2318})
 
     def test_page_is_self_contained_offline(self):
         html = self.html
@@ -414,7 +475,7 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertIn("5,628 datasets", title)
         self.assertIn("17,825 contract awards", title)
         self.assertIn("1,228 tenders", title)
-        self.assertIn("1,560 budget lines", title)
+        self.assertIn("2,318 budget lines", title)
         self.assertIn("snapshot 2027-01-01", title)
         self.assertIn("Singapore Open Data Licence", html)
         self.assertIn("data.gov.sg/open-data-licence", html)

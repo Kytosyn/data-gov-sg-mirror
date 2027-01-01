@@ -15,7 +15,11 @@ Provenance: captured 1 Jan 2027 (SGT) from the public, key-less endpoints in
 | `source_<key>.csv` | the presigned CSV URL | Verbatim header + first 3 rows of `data/2027-01-01/sources/<key>.csv` (GeBIZ rows cover all three award statuses, including `Awarded to No Suppliers`). |
 
 `<key>` is one of `gebiz_procurement`, `sla_tender_results`,
-`government_total_expenditure`, `government_fiscal_position` (see `sources.py`).
+`government_total_expenditure`, `government_fiscal_position`,
+`government_operating_revenue`, `government_expenditure_by_type`,
+`government_statutory_funds` (see `sources.py`). The three MOF budget-table
+fixtures were added with `t_614f8573` (1 Jan 2027) from the same public
+`initiate-download` path.
 
 To re-record from the live API (needs network access and is subject to the
 published 2-downloads-per-10-seconds rate limit), fetch the same URLs listed in
