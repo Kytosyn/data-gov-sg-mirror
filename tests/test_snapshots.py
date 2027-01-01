@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import collections
+import datetime as dt
 import os
 import re
 import shutil
@@ -253,6 +254,108 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(build.SLA_CATEGORY, "State property")
 
 
+class CoverageTests(unittest.TestCase):
+    """META.coverage: per-collection date spans derived from the snapshot."""
+
+    def test_meta_coverage_matches_the_committed_snapshot(self):
+        payload = helpers.extract_payload(helpers.read_text(helpers.INDEX_PATH))
+        meta = payload["META"]
+        cov = meta["coverage"]
+        snap = helpers.snapshot()
+        records = snap["records"]
+        datasets = snap["datasets"]
+
+        def span(rows):
+            dates = sorted(r["date"] for r in rows if r["date"])
+            return {"min": dates[0], "max": dates[-1], "rows": len(rows)}
+
+        # Recompute every span from data/2027-01-01 independently of build.py.
+        expected = {kind: span([r for r in records if r["kind"] == kind])
+                    for kind in ("contract", "tender", "budget")}
+        sla = [r for r in records if r["kind"] == "tender" and r["category"] == build.SLA_CATEGORY]
+        gebiz = [r for r in records if r["kind"] == "tender" and r["category"] != build.SLA_CATEGORY]
+        expected["tender"]["sources"] = {"gebiz": span(gebiz), "sla": span(sla)}
+        updated = sorted(d["updated"][:10] for d in datasets if d["updated"])
+        expected["datasets"] = {"minUpdated": updated[0], "maxUpdated": updated[-1],
+                                "rows": len(datasets)}
+        self.assertEqual(cov, expected)
+
+        # The spans quoted by the improvement card and the README.
+        self.assertEqual(cov["contract"], {"min": "2021-04-01", "max": "2026-03-31", "rows": 17825})
+        self.assertEqual(cov["tender"], {
+            "min": "2004-05-18", "max": "2026-03-18", "rows": 1228,
+            "sources": {"gebiz": {"min": "2021-04-06", "max": "2026-03-18", "rows": 639},
+                        "sla": {"min": "2004-05-18", "max": "2025-12-18", "rows": 589}},
+        })
+        self.assertEqual(cov["budget"], {"min": "1997-01-01", "max": "2026-04-01", "rows": 1560})
+        self.assertEqual(cov["datasets"], {"minUpdated": "2011-03-18",
+                                           "maxUpdated": "2027-01-01", "rows": 5628})
+
+        # Budget sub-sources: expenditure FY start dates (1 April) and fiscal year starts.
+        expenditure = build.normalise_expenditure(
+            build._read_csv(helpers.SNAPSHOT_DIR, "government_total_expenditure"))
+        fiscal = build.normalise_fiscal(
+            build._read_csv(helpers.SNAPSHOT_DIR, "government_fiscal_position"))
+        exp_dates = sorted(r["date"] for r in expenditure)
+        fis_dates = sorted(r["date"] for r in fiscal)
+        self.assertEqual((exp_dates[0], exp_dates[-1], len(expenditure)),
+                         ("1997-04-01", "2026-04-01", 1200))
+        self.assertEqual((fis_dates[0], fis_dates[-1], len(fiscal)),
+                         ("1997-01-01", "2026-01-01", 360))
+
+        # GeBIZ's own catalogue metadata carries the same coverage end: source lag,
+        # not an archive defect. The newest award is 276 days before the snapshot.
+        gebiz_meta = next(r for r in snap["catalogue"]
+                          if r["datasetId"] == "d_acde1106003906a75c3fa052592f2fcb")
+        self.assertEqual(gebiz_meta["coverageStart"][:10], "2021-04-01")
+        self.assertEqual(gebiz_meta["coverageEnd"][:10], "2026-03-31")
+        self.assertEqual((dt.date.fromisoformat(meta["snapshot"])
+                          - dt.date.fromisoformat(cov["contract"]["max"])).days, 276)
+
+    def test_coverage_is_computed_from_the_data_not_hand_typed(self):
+        tmp = tempfile.mkdtemp(prefix="sg-gov-cov-")
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        rows = {
+            "gebiz_procurement": [
+                {"tender_no": "R1", "tender_description": "A", "agency": "Agency One",
+                 "award_date": "1/2/2024", "tender_detail_status": "Awarded to Suppliers",
+                 "supplier_name": "S1", "awarded_amt": "10"},
+                {"tender_no": "R2", "tender_description": "B", "agency": "Agency One",
+                 "award_date": "3/4/2025", "tender_detail_status": "Awarded to Suppliers",
+                 "supplier_name": "S1", "awarded_amt": "20"},
+                {"tender_no": "R3", "tender_description": "C", "agency": "Agency One",
+                 "award_date": "5/6/2025", "tender_detail_status": "Awarded to No Suppliers",
+                 "supplier_name": "", "awarded_amt": "0"},
+            ],
+            "sla_tender_results": [
+                {"year": "2020", "property_location": "L", "mode_of_allocation": "M",
+                 "tendered_uses": "U", "award_date": "7/8/2020",
+                 "award_value_per_month_for_the_first_term_tenancy": "5",
+                 "successful_bidder": "B"},
+            ],
+            "government_total_expenditure": [
+                {"financial_year": "2019", "actual_revised_estimated": "Actual", "sector": "S",
+                 "ministry": "Health", "type": "Operating", "amount_in_millions": "1"},
+            ],
+            "government_fiscal_position": [
+                {"year_of_balance": "2018", "actual_revised_estimated": "Actual",
+                 "category": "C", "item": "I", "amount_in_millions": "2"},
+            ],
+        }
+        snap = helpers.make_fixture_snapshot(os.path.join(tmp, "2026-01-01"), source_rows=rows)
+        cov = helpers.extract_payload(build.render_html(snap))["META"]["coverage"]
+        self.assertEqual(cov["contract"], {"min": "2024-02-01", "max": "2025-04-03", "rows": 2})
+        self.assertEqual(cov["tender"]["sources"], {
+            "gebiz": {"min": "2025-06-05", "max": "2025-06-05", "rows": 1},
+            "sla": {"min": "2020-07-08", "max": "2020-07-08", "rows": 1},
+        })
+        self.assertEqual(cov["tender"]["min"], "2020-07-08")
+        self.assertEqual(cov["tender"]["max"], "2025-06-05")
+        self.assertEqual(cov["budget"], {"min": "2018-01-01", "max": "2019-04-01", "rows": 2})
+        self.assertEqual(cov["datasets"], {"minUpdated": "2026-06-01",
+                                           "maxUpdated": "2026-06-01", "rows": 1})
+
+
 class SnapshotDiscoveryTests(unittest.TestCase):
     def test_snapshot_dirs_and_latest(self):
         self.assertEqual(build.snapshot_dirs(), [helpers.SNAPSHOT_NAME])
@@ -283,7 +386,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "a5d4a1e708740f0d8e0e55283d9738449aeadcee148297a763a0a5e0085fd600")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))

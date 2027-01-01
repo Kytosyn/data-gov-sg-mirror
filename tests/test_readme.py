@@ -271,6 +271,78 @@ class ReadmeTests(unittest.TestCase):
         for src in sources.SOURCES:
             self.assertIn(src["file"], self.raw, src["file"])
 
+    # -- data coverage ------------------------------------------------------
+
+    def test_data_coverage_table(self):
+        cov = self.snap["payload"]["META"]["coverage"]
+
+        def span(text):
+            return tuple(part.strip() for part in text.split("→"))
+
+        contract_span, contract_rows = self.find(
+            r"\| Contract awards \(GeBIZ\) \| ([^|]+?) \| ([\d,]+) \|", self.raw)
+        self.assertEqual(span(contract_span), (cov["contract"]["min"], cov["contract"]["max"]))
+        self.assertEqual(n(contract_rows), cov["contract"]["rows"])
+        self.assertEqual(span(contract_span), ("2021-04-01", "2026-03-31"))
+        self.assertEqual(n(contract_rows), 17825)
+
+        gebiz_span, gebiz_rows = self.find(
+            r"\| Tenders — GeBIZ no-award \| ([^|]+?) \| ([\d,]+) \|", self.raw)
+        self.assertEqual(span(gebiz_span), (cov["tender"]["sources"]["gebiz"]["min"],
+                                            cov["tender"]["sources"]["gebiz"]["max"]))
+        self.assertEqual(n(gebiz_rows), cov["tender"]["sources"]["gebiz"]["rows"])
+        self.assertEqual(span(gebiz_span), ("2021-04-06", "2026-03-18"))
+
+        sla_span, sla_rows = self.find(
+            r"\| Tenders — SLA \| ([^|]+?) \| ([\d,]+) \|", self.raw)
+        self.assertEqual(span(sla_span), (cov["tender"]["sources"]["sla"]["min"],
+                                          cov["tender"]["sources"]["sla"]["max"]))
+        self.assertEqual(n(sla_rows), cov["tender"]["sources"]["sla"]["rows"])
+        self.assertEqual(span(sla_span), ("2004-05-18", "2025-12-18"))
+        self.assertEqual(n(sla_rows), 589)
+
+        exp_span, exp_rows = self.find(
+            r"\| Budget — expenditure \| ([^|]+?) \| ([\d,]+) \|", self.raw)
+        expenditure = build.normalise_expenditure(
+            build._read_csv(helpers.SNAPSHOT_DIR, "government_total_expenditure"))
+        exp_dates = sorted(r["date"] for r in expenditure)
+        self.assertEqual(span(exp_span), (exp_dates[0], exp_dates[-1]))
+        self.assertEqual(n(exp_rows), len(expenditure))
+        self.assertEqual(span(exp_span), ("1997-04-01", "2026-04-01"))
+
+        fis_span, fis_rows = self.find(
+            r"\| Budget — fiscal \| ([^|]+?) \| ([\d,]+) \|", self.raw)
+        fiscal = build.normalise_fiscal(
+            build._read_csv(helpers.SNAPSHOT_DIR, "government_fiscal_position"))
+        fis_dates = sorted(r["date"] for r in fiscal)
+        self.assertEqual(span(fis_span), (fis_dates[0], fis_dates[-1]))
+        self.assertEqual(n(fis_rows), len(fiscal))
+        self.assertEqual(span(fis_span), ("1997-01-01", "2026-01-01"))
+
+        # the combined META.coverage budget span covers both sub-sources
+        self.assertEqual((cov["budget"]["min"], cov["budget"]["max"], cov["budget"]["rows"]),
+                         ("1997-01-01", "2026-04-01", 1560))
+
+        ds_min, ds_max, ds_rows = self.find(
+            r"\| Datasets \| `lastUpdatedAt` ([\d-]{10}) → ([\d-]{10}) \| ([\d,]+) \|", self.raw)
+        self.assertEqual((ds_min, ds_max, n(ds_rows)),
+                         (cov["datasets"]["minUpdated"], cov["datasets"]["maxUpdated"],
+                          cov["datasets"]["rows"]))
+        self.assertEqual((ds_min, ds_max, n(ds_rows)), ("2011-03-18", "2027-01-01", 5628))
+
+    def test_data_coverage_lag_clause_and_gebiz_metadata(self):
+        cov = self.snap["payload"]["META"]["coverage"]
+        newest, days, snapshot = self.find(
+            r"The newest contract award \((\d{4}-\d{2}-\d{2})\) is \*\*(\d+) days before "
+            r"the (\d{4}-\d{2}-\d{2}) snapshot\*\*")
+        self.assertEqual(newest, cov["contract"]["max"])
+        self.assertEqual(snapshot, helpers.SNAPSHOT_NAME)
+        self.assertEqual(int(days), 276)
+        self.assertIn("`coverageEnd` 2026-03-31", self.prose)
+        self.assertIn("`coverageStart` 2021-04-01", self.prose)
+        self.assertIn("source lag, not an archive defect", self.prose)
+        self.assertIn("META.coverage", self.prose)
+
     def test_roadmap_stage_two_outcome_recorded(self):
         roadmap = helpers.read_text(os.path.join(helpers.ROOT, "docs", "ROADMAP.md"))
         self.assertIn("Stage 2 (Tests)", roadmap)

@@ -85,6 +85,15 @@ filed under `data/<snapshot>/sources/`:
 
 Dataset pages: `https://data.gov.sg/datasets/{dataset_id}/view`.
 
+Published coverage: the GeBIZ dataset's own catalogue metadata carries
+`coverageStart` 2021-04-01 and `coverageEnd` 2026-03-31, so the archived GeBIZ
+rows end on 2026-03-31 — **276 days before the 2027-01-01 snapshot** (source
+lag, not an archive defect). The other row sources reach 2026-03-18 (GeBIZ
+no-award tenders), 2025-12-18 (SLA tender results), and the budget lines span
+1997-01-01 → 2026-04-01: expenditure 1997-04-01 → 2026-04-01 (FY start dates)
+and fiscal 1997-01-01 → 2026-01-01. `build.py` derives these spans from the
+normalised rows and publishes them as `META.coverage` (see §5).
+
 Download endpoint (two steps):
 
 ```
@@ -219,10 +228,14 @@ Steps:
    whole words), else `Others`. This is a deterministic business-development
    aid, not an official taxonomy.
 4. **Encode the compact payload** embedded in the page (`build.encode_payload`):
-   `META` (snapshot, licence, counts, source list), `AG` (agencies), `CAT`
-   (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `D` (dataset
-   rows: `id`, `name`, agency index, format index, `updated`, `age`, `covStart`,
-   `covEnd`, `deprecated`, `description`) and `R` (record rows), with
+   `META` (snapshot, licence, counts, source list, and `coverage` —
+   `compute_coverage(datasets, records)` derives per-collection `{min, max,
+   rows}` from the normalised rows: `contract`, `tender` (with
+   `sources.gebiz` / `sources.sla`), `budget`, and `datasets`
+   `{minUpdated, maxUpdated, rows}`), `AG` (agencies), `CAT` (categories),
+   `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `D` (dataset rows: `id`,
+   `name`, agency index, format index, `updated`, `age`, `covStart`, `covEnd`,
+   `deprecated`, `description`) and `R` (record rows), with
    agencies/categories/notes/units/kinds stored as indexes into the string
    tables.
 5. **Assemble the stylesheet and render** `templates/explorer.html`:
@@ -284,6 +297,17 @@ vanilla JavaScript in the page.
   bucket with its dataset count (`#freshness`), the freshness filter options
   repeat those counts, and every dataset row's age badge explains itself on
   hover/focus.
+- **Data coverage line**: next to (not replacing) the freshness strip, a
+  labelled header region (`#coverage`, `role="group"`, `aria-label="Data
+  coverage of each collection at the snapshot date"`) states each collection's
+  real span from `META.coverage`: contract awards 2021-04-01 → 2026-03-31 ·
+  tenders to 2026-03-18 (GeBIZ) / 2025-12-18 (SLA) · budget 1997 → 2026 ·
+  datasets updated 2011-03-18 → 2027-01-01. When the newest contract award
+  predates the snapshot by more than 90 days it appends one clause — for
+  2027-01-01: "newest contract award is 276 days before this snapshot (source
+  coverage ends 2026-03-31)". The text is assembled with `textContent` from
+  `META.coverage` and `META.snapshot`; no dates or day counts are hard-coded in
+  the template.
 - **Stat tiles**: matching count, per-collection counts, agencies seen, total
   records in the archive (`role="status"`, `aria-live="polite"`,
   `aria-atomic="true"`).
@@ -449,6 +473,11 @@ suite is `python3 -m unittest discover -s tests -t .`.
 - Coverage dates are missing for much of the catalogue (see the README data
   quality findings); where a source leaves a date missing or unparseable the
   row keeps an empty date and drops out of date-filtered views.
+- Row-level coverage ends before the snapshot date: the GeBIZ dataset publishes
+  `coverageEnd` 2026-03-31 (276 days before the 2027-01-01 snapshot), GeBIZ
+  no-award tenders end 2026-03-18 and SLA tender results 2025-12-18, so a date
+  filter starting 2026-04-01 returns no contract awards. The header's data
+  coverage line states the real spans and the lag clause.
 - Values are not comparable across collections: contract awards are totals,
   SLA figures are monthly rent (`SGD/month`), budget lines are S$ millions
   scaled to SGD, and fiscal balance lines can be negative.

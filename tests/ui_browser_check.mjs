@@ -7,6 +7,7 @@
 //   node tests/ui_browser_check.mjs full <index.html|url> --expect <expect.json>
 //   node tests/ui_browser_check.mjs fixture <hostile.html> --expect <expect.json>
 //   node tests/ui_browser_check.mjs hash <index.html|url> --expect <expect.json>
+//   node tests/ui_browser_check.mjs coverage <index.html|url> --expect <expect.json>
 //
 // The page argument is a local path, a file:// URL or an http(s):// URL, so the
 // same checks run against a file, a local static server and a live deployment.
@@ -992,10 +993,76 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// mode "coverage": the header "Data coverage" line — each collection's real
+// span and the lag clause — read from the live DOM of the rendered page.
+const READ_COVERAGE = `(() => {
+  const region = document.getElementById("coverage");
+  const fresh = document.getElementById("freshness");
+  if (!region) return { exists: false };
+  const rect = region.getBoundingClientRect();
+  const kids = Array.from(region.children);
+  return {
+    exists: true,
+    inHeader: !!region.closest("header"),
+    role: region.getAttribute("role"),
+    ariaLabel: region.getAttribute("aria-label"),
+    text: region.textContent.trim(),
+    visible: rect.width > 0 && rect.height > 0 && getComputedStyle(region).display !== "none",
+    childCount: kids.length,
+    labelText: kids.length ? kids[0].textContent.trim() : "",
+    lineText: kids.length > 1 ? kids[1].textContent.trim() : "",
+    nestedElements: region.querySelectorAll("span span, span div, span a, span b, span i").length,
+    freshExists: !!fresh,
+    freshChildren: fresh ? fresh.children.length : 0,
+    freshText: fresh ? fresh.textContent.trim() : "",
+    freshVisible: fresh ? fresh.getBoundingClientRect().height > 0 : false,
+    freshnessInHeader: !!(fresh && fresh.closest("header")),
+    freshnessAdjacent: !!(fresh && (region.contains(fresh) ||
+      (region.previousElementSibling && region.previousElementSibling.contains(fresh)) ||
+      (region.nextElementSibling && region.nextElementSibling.contains(fresh)))),
+  };
+})()`;
+
+async function runCoverage(page, expect, checks, obs) {
+  await page.goto(pageUrl(process.argv[3]));
+  const cov = await page.evaluate(READ_COVERAGE);
+  obs.coverage = cov;
+
+  checks.add("data coverage region exists in the header", cov.exists && cov.inHeader, JSON.stringify(cov));
+  checks.equal("data coverage region is a labelled group", [cov.role, cov.ariaLabel],
+    ["group", expect.ariaLabel]);
+  checks.add("data coverage line is visible", cov.visible === true, "visible=" + cov.visible);
+  checks.equal("data coverage label", cov.labelText, expect.label);
+  checks.add("data coverage line is one text span with no nested markup",
+    cov.childCount === 2 && cov.nestedElements === 0,
+    "children=" + cov.childCount + " nested=" + cov.nestedElements);
+  checks.add("data coverage line text is built from META.coverage", cov.lineText === expect.line,
+    cov.lineText);
+  for (const part of expect.parts) {
+    checks.add("data coverage line states: " + part, cov.lineText.includes(part), cov.lineText);
+  }
+  checks.add("data coverage line names the dataset update range",
+    cov.lineText.includes("datasets updated"), cov.lineText);
+  checks.add("data coverage line shows the lag clause with the " + expect.lagDays + "-day figure",
+    expect.lagClause.length > 0 && cov.lineText.includes(expect.lagClause) &&
+      cov.lineText.includes(String(expect.lagDays) + " days before this snapshot"),
+    cov.lineText);
+  // the freshness strip is still there, still its own region, next to the new line
+  checks.add("freshness strip is still present and visible", cov.freshExists && cov.freshVisible,
+    "exists=" + cov.freshExists + " visible=" + cov.freshVisible);
+  checks.equal("freshness strip still has its label and 5 buckets", cov.freshChildren,
+    expect.freshnessChildren);
+  checks.add("freshness strip is untouched and sits next to the coverage line",
+    cov.freshText.startsWith("Freshness") && cov.freshnessInHeader && cov.freshnessAdjacent,
+    cov.freshText.slice(0, 80));
+  checks.add("no console errors or uncaught exceptions (coverage mode)",
+    page.consoleErrors.length === 0, page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "coverage"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|coverage> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1088,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "coverage") {
+      await runCoverage(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }

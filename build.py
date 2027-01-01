@@ -324,6 +324,43 @@ def normalise_records(snapshot_dir: str) -> list:
 # Encoding into the compact shape embedded in index.html
 
 
+COVERAGE_KINDS = ("contract", "tender", "budget")
+
+
+def _span(rows: list, key: str = "date") -> dict:
+    """min/max ISO date (blank dates skipped) and the row count of a set of rows."""
+    dates = sorted(r[key][:10] for r in rows if r.get(key))
+    return {"min": dates[0] if dates else "", "max": dates[-1] if dates else "", "rows": len(rows)}
+
+
+def compute_coverage(datasets: list, records: list) -> dict:
+    """Per-collection data coverage, derived from the normalised rows.
+
+    Published as ``META.coverage`` so the explorer can state how far each
+    row-level collection actually reaches against the snapshot date. The
+    snapshot's newest row can lag the snapshot date (source lag, not an archive
+    defect): GeBIZ publishes a ``coverageEnd`` of 2026-03-31 in its catalogue
+    metadata, so the newest contract award is 276 days before 2027-01-01.
+
+    Tenders are split by source the same way the record set is: SLA results
+    carry the ``State property`` category, every other tender is a GeBIZ
+    no-award row. Datasets report their ``lastUpdatedAt`` span instead of a
+    record ``date``.
+    """
+    by_kind = {kind: [r for r in records if r["kind"] == kind] for kind in COVERAGE_KINDS}
+    coverage = {kind: _span(by_kind[kind]) for kind in COVERAGE_KINDS}
+    sla = [r for r in by_kind["tender"] if r["category"] == SLA_CATEGORY]
+    gebiz = [r for r in by_kind["tender"] if r["category"] != SLA_CATEGORY]
+    coverage["tender"]["sources"] = {"gebiz": _span(gebiz), "sla": _span(sla)}
+    updates = sorted(d["updated"][:10] for d in datasets if d.get("updated"))
+    coverage["datasets"] = {
+        "minUpdated": updates[0] if updates else "",
+        "maxUpdated": updates[-1] if updates else "",
+        "rows": len(datasets),
+    }
+    return coverage
+
+
 def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
     agencies = sorted({d["agency"] for d in datasets} | {r["agency"] for r in records})
     categories = sorted({d["category"] for d in datasets} | {r["category"] for r in records})
@@ -363,6 +400,7 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
         "agencies": len(agencies),
         "categories": len(categories),
         "catalogueSha256": manifest.get("catalogue", {}).get("sha256", ""),
+        "coverage": compute_coverage(datasets, records),
         "sources": [
             {
                 "key": s["key"],

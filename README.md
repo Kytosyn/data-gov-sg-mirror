@@ -34,6 +34,33 @@ Filters: collection, agency (150 distinct), category (22 distinct), dataset
 freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
 newest, oldest, value high→low, value low→high, title, agency.
 
+### Data coverage against the snapshot date
+
+The page is stamped "snapshot 2027-01-01", but each row-level collection
+reaches only as far as its publisher has released data. `build.py` derives the
+spans from the normalised rows at build time and publishes them in
+`META.coverage`; the explorer header prints them in a **Data coverage** line
+next to the dataset freshness strip:
+
+| Collection | Span | Rows | Source note |
+|---|---|---|---|
+| Contract awards (GeBIZ) | 2021-04-01 → 2026-03-31 | 17,825 | matches the GeBIZ dataset's own catalogue metadata (`coverageStart` 2021-04-01, `coverageEnd` 2026-03-31) |
+| Tenders — GeBIZ no-award | 2021-04-06 → 2026-03-18 | 639 | no-award tenders from the same GeBIZ dataset |
+| Tenders — SLA | 2004-05-18 → 2025-12-18 | 589 | state property tender results |
+| Budget — expenditure | 1997-04-01 → 2026-04-01 | 1,200 | dates are financial-year start dates (1 April) |
+| Budget — fiscal | 1997-01-01 → 2026-01-01 | 360 | dates are `<year>-01-01` |
+| Datasets | `lastUpdatedAt` 2011-03-18 → 2027-01-01 | 5,628 | `lastUpdatedAt` timestamps |
+
+The newest contract award (2026-03-31) is **276 days before the 2027-01-01
+snapshot**. That is source lag, not an archive defect: the GeBIZ dataset's own
+data.gov.sg catalogue metadata carries `coverageEnd` 2026-03-31 (`coverageStart`
+2021-04-01), so a Date-from filter of 2026-04-01 returns no contract awards —
+the source has published none after 2026-03-31. When the newest contract award
+predates the snapshot by more than 90 days the header line appends the lag
+clause ("newest contract award is 276 days before this snapshot (source
+coverage ends 2026-03-31)"). The line is built from `META.coverage` with
+`textContent`, never hard-typed.
+
 ---
 
 ## Shareable links
@@ -136,6 +163,14 @@ Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`,
 Value units differ per collection and must not be summed across them: contract
 awards are totals, SLA figures are monthly rent, budget lines are S$ millions
 scaled to SGD, and fiscal balance lines can be negative.
+
+### Page `META`
+
+Besides the snapshot date, licence, counts, source list and catalogue sha256,
+the embedded `META` object carries `coverage` — the per-collection spans
+derived from the rows at build time: `contract`, `tender` and `budget` each
+`{min, max, rows}` (plus `tender.sources` for `gebiz` and `sla`), and
+`datasets` with `minUpdated`, `maxUpdated` and `rows`.
 
 ---
 
@@ -281,6 +316,12 @@ the single `<style>` block of `index.html`.
   states the update date and the snapshot date; a freshness strip in the header
   shows the five bucket counts (≤ 30 days, 31–90 days, 91–365 days, 1–2 years,
   > 2 years); the **Dataset freshness** filter narrows to one bucket.
+- **Data coverage**: next to the freshness strip, a labelled header region
+  (`#coverage`) states each collection's real span from `META.coverage` —
+  contract awards 2021-04-01 → 2026-03-31 · tenders to 2026-03-18 (GeBIZ) /
+  2025-12-18 (SLA) · budget 1997 → 2026 · datasets updated 2011-03-18 →
+  2027-01-01 — plus the 276-day lag clause when the newest contract award
+  predates the snapshot by more than 90 days.
 - **Escaping**: dataset-derived strings (agency and category option lists, the
   format tag, descriptions, coverage dates, titles) are HTML-escaped or mapped
   through a fixed lookup; option lists are built with `textContent`.
@@ -381,8 +422,10 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
   format tag, description, records) that must render escaped; its `hash` mode
   covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  and Back, validation), and its `coverage` mode pins the header data-coverage
+  line (each collection's span, the dataset update range, the 276-day lag
+  clause and the untouched freshness strip). Skipped with a clear message if
+  Node or Chromium is not installed.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,

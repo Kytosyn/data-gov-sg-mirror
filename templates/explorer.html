@@ -25,6 +25,7 @@ __STYLE__
       </div>
       <div class="sgd-fresh" id="freshness" role="group" aria-label="Dataset freshness at the snapshot date"></div>
     </div>
+    <div class="sgd-cover" id="coverage" role="group" aria-label="Data coverage of each collection at the snapshot date"></div>
     <p class="sgd-sub">__SUBTITLE__</p>
     <div class="sgd-controls">
       <div class="sgd-field sgd-field--search">
@@ -216,6 +217,48 @@ __PAYLOAD__
     chip.textContent = b.label + " · " + FRESH_COUNTS[b.key].toLocaleString();
     $("freshness").appendChild(chip);
   });
+  // Data coverage line: per-collection date spans computed at build time from
+  // the normalised rows (META.coverage). The snapshot date can be newer than
+  // the newest row of a collection (source lag, not an archive defect); the
+  // lag clause appears only when the newest contract award predates the
+  // snapshot by more than 90 days. Built with textContent only.
+  var COV = META.coverage || {};
+  function isoDays(fromIso, toIso) {
+    var a = String(fromIso || "").split("-"), b = String(toIso || "").split("-");
+    if (a.length !== 3 || b.length !== 3) return null;
+    var t0 = Date.UTC(Number(a[0]), Number(a[1]) - 1, Number(a[2]));
+    var t1 = Date.UTC(Number(b[0]), Number(b[1]) - 1, Number(b[2]));
+    if (!isFinite(t0) || !isFinite(t1)) return null;
+    return Math.round((t1 - t0) / 86400000);
+  }
+  function coverageText() {
+    var parts = [];
+    var c = COV.contract || {};
+    if (c.min && c.max) parts.push("contract awards " + c.min + " → " + c.max);
+    var t = COV.tender || {}, ts = t.sources || {};
+    if (ts.gebiz && ts.gebiz.max && ts.sla && ts.sla.max) {
+      parts.push("tenders to " + ts.gebiz.max + " (GeBIZ) / " + ts.sla.max + " (SLA)");
+    } else if (t.min && t.max) {
+      parts.push("tenders " + t.min + " → " + t.max);
+    }
+    var b = COV.budget || {};
+    if (b.min && b.max) parts.push("budget " + b.min.slice(0, 4) + " → " + b.max.slice(0, 4));
+    var d = COV.datasets || {};
+    if (d.minUpdated && d.maxUpdated) parts.push("datasets updated " + d.minUpdated + " → " + d.maxUpdated);
+    var lag = isoDays(c.max, META.snapshot);
+    if (c.max && lag != null && lag > 90) {
+      parts.push("newest contract award is " + lag + " days before this snapshot (source coverage ends " + c.max + ")");
+    }
+    return parts.join(" · ");
+  }
+  var coverLabel = document.createElement("span");
+  coverLabel.className = "kyt-eyebrow sgd-cover__label";
+  coverLabel.textContent = "Data coverage";
+  $("coverage").appendChild(coverLabel);
+  var coverLine = document.createElement("span");
+  coverLine.className = "sgd-cover__text";
+  coverLine.textContent = coverageText();
+  $("coverage").appendChild(coverLine);
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {

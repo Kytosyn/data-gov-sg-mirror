@@ -535,3 +535,43 @@ def hash_ui_expectations() -> dict:
         "catContracts": cat_contracts["total"],
     }
 
+
+# ---------------------------------------------------------------------------
+# Data coverage line (header): expectation object for the "coverage" UI mode
+#
+# The sentence the header should show is assembled here from META.coverage with
+# the same rules as templates/explorer.html (coverageText), so the browser
+# assertions compare the DOM against the snapshot data, not a hand-typed line.
+# ---------------------------------------------------------------------------
+
+
+def coverage_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs coverage``."""
+    payload = snapshot()["payload"]
+    meta = payload["META"]
+    cov = meta["coverage"]
+    lag = (dt.date.fromisoformat(meta["snapshot"]) - dt.date.fromisoformat(cov["contract"]["max"])).days
+    assert lag == 276, lag
+
+    parts = [
+        "contract awards %s \u2192 %s" % (cov["contract"]["min"], cov["contract"]["max"]),
+        "tenders to %s (GeBIZ) / %s (SLA)" % (cov["tender"]["sources"]["gebiz"]["max"],
+                                              cov["tender"]["sources"]["sla"]["max"]),
+        "budget %s \u2192 %s" % (cov["budget"]["min"][:4], cov["budget"]["max"][:4]),
+        "datasets updated %s \u2192 %s" % (cov["datasets"]["minUpdated"],
+                                          cov["datasets"]["maxUpdated"]),
+    ]
+    lag_clause = ("newest contract award is %d days before this snapshot "
+                  "(source coverage ends %s)" % (lag, cov["contract"]["max"]))
+    if lag > 90:
+        parts.append(lag_clause)
+    return {
+        "label": "Data coverage",
+        "parts": parts,
+        "line": " \u00b7 ".join(parts),
+        "lagDays": lag,
+        "lagClause": lag_clause if lag > 90 else "",
+        "ariaLabel": "Data coverage of each collection at the snapshot date",
+        "freshnessChildren": 6,  # label + 5 buckets, untouched
+    }
+
