@@ -245,7 +245,7 @@ def snapshot() -> dict:
 def extract_payload(html: str) -> dict:
     """Parse the ``const NAME = ...;`` payload lines embedded in index.html."""
     out = {}
-    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
+    for name in ("META", "AG", "PARENTS", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
         match = re.search(r"^const %s = (.*);$" % name, html, re.MULTILINE)
         if not match:
             raise AssertionError("payload line for %s not found in HTML" % name)
@@ -282,13 +282,14 @@ def view_rows() -> list:
             "kind": "dataset", "title": d["name"], "agency": d["agency"], "cat": d["category"],
             "date": (d["updated"] or "")[:10], "value": None, "unit": "", "party": "",
             "ref": d["id"], "note": "", "desc": d["description"], "age": d["age"],
-            "fresh": fresh_bucket(d["age"]),
+            "fresh": fresh_bucket(d["age"]), "parent": "",
         })
     for r in snap["records"]:
         rows.append({
             "kind": r["kind"], "title": r["title"], "agency": r["agency"], "cat": r["category"],
             "date": r["date"], "value": r["value"], "unit": r["unit"], "party": r["party"],
             "ref": r["ref"], "note": r["note"], "desc": "", "age": None, "fresh": "",
+            "parent": r.get("parent", ""),
         })
     for row in rows:
         row["hay"] = " ".join([
@@ -299,7 +300,7 @@ def view_rows() -> list:
 
 def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = "",
                     fresh: str = "", dfrom: str = "", dto: str = "",
-                    vmin: str = "", vmax: str = "") -> dict:
+                    vmin: str = "", vmax: str = "", parent: str = "") -> dict:
     """Counts the explorer should show for these filter values (no sorting)."""
     terms = [t for t in (q or "").lower().split() if t]
     vmin_f = float(vmin) if vmin not in ("", None) else None
@@ -311,6 +312,8 @@ def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = ""
         if fresh and r["fresh"] != fresh:
             continue
         if agency and r["agency"] != agency:
+            continue
+        if parent and r["parent"] != parent:
             continue
         if cat and r["cat"] != cat:
             continue
@@ -373,6 +376,10 @@ UI_QUERIES = [
     ("kind_budget", {"kind": "budget"}),
     ("agency_contracts", {"kind": "contract", "agency": "Land Transport Authority"}),
     ("agency_datasets", {"kind": "dataset", "agency": "Singapore Department of Statistics"}),
+    # Parent agency roll-up: the Ministry of Finance parent covers all four MoF
+    # sub-unit strings (771 GeBIZ procurement rows); no other row has that parent.
+    ("parent_ministry_of_finance", {"parent": "Ministry of Finance"}),
+    ("parent_home_affairs", {"parent": "Ministry of Home Affairs"}),
     ("state_property_asc", {"cat": "State property", "sort": "value-asc"}),
     ("state_property_desc", {"cat": "State property", "sort": "value-desc"}),
     ("contracts_2026", {"kind": "contract", "dfrom": "2026-01-01"}),
@@ -434,6 +441,17 @@ def full_ui_expectations() -> dict:
     assert by_name["fresh_fresh"]["total"] == 449
     assert by_name["fresh_stale_datasets"]["total"] == 1349
     assert by_name["empty"]["total"] == 0
+    # Parent agency roll-up pins: MoF = 771 rows over 4 raw agency strings,
+    # MHA = 706 rows over 2 raw strings; the whole roll-up covers 18,464 rows.
+    assert by_name["parent_ministry_of_finance"]["total"] == 771
+    assert by_name["parent_ministry_of_finance"]["agencies"] == 4
+    assert by_name["parent_ministry_of_finance"]["byKind"]["dataset"] == 0
+    assert by_name["parent_ministry_of_finance"]["byKind"]["budget"] == 0
+    assert by_name["parent_home_affairs"]["total"] == 706
+    assert by_name["parent_home_affairs"]["agencies"] == 2
+    parented = sum(1 for r in view_rows() if r["parent"])
+    assert parented == 18464
+    assert payload["META"]["parents"] == len(payload["PARENTS"]) == 90
 
     freshness = {key: expected_filter(fresh=key)["total"]
                  for key in ("fresh", "recent", "aging", "old", "stale")}
@@ -451,6 +469,7 @@ def full_ui_expectations() -> dict:
     return {
         "meta": meta,
         "agencies": payload["AG"],
+        "parents": payload["PARENTS"],
         "categories": payload["CAT"],
         "initialMatching": initial_matching,
         "queries": queries,
@@ -463,3 +482,100 @@ def full_ui_expectations() -> dict:
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
     }
+
+
+# ---------------------------------------------------------------------------
+# Shareable deep links (URL hash): expectation object for the "hash" UI mode
+#
+# The view is encoded in location.hash as URL-encoded key=value pairs:
+#   q, kind, agency, parent, cat, fresh, dfrom, dto, vmin, vmax, sort, page
+# Empty and default values are omitted (empty q/kind, sort=date-desc, page=0).
+# ---------------------------------------------------------------------------
+
+HASH_KEYS = ["q", "kind", "agency", "parent", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
+HASH_DEFAULT_SORT = "date-desc"
+
+
+def expected_value_desc(rows: list) -> list:
+    """Rows ordered by value high→low with blanks last, ties in payload order.
+
+    Mirrors the ``value-desc`` branch of ``compare()`` in ``templates/explorer.html``
+    (a stable sort where a missing value counts as -Infinity).
+    """
+    return sorted(rows, key=lambda r: (0, -r["value"]) if r["value"] is not None else (1, 0))
+
+
+def hash_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs hash``.
+
+    Counts come from ``expected_filter()`` over the committed snapshot, so the
+    browser assertions compare the URL-hash views against independent Python
+    arithmetic.
+    """
+    payload = snapshot()["payload"]
+    meta = payload["META"]
+    total = len(payload["D"]) + len(payload["R"])
+    pages_all = max(1, (total + 99) // 100)
+
+    lta = expected_filter(q="lta", kind="contract")
+    ordered = expected_value_desc(lta["rows"])
+    assert lta["total"] == 3514, lta["total"]
+    assert len(ordered) == 3514
+    assert ordered[0]["value"] >= ordered[1]["value"]
+    assert len(ordered) > 200
+
+    agency = expected_filter(q="lta", kind="contract", agency="Land Transport Authority")
+    assert agency["total"] == 697, agency["total"]
+
+    vrange = expected_filter(kind="contract", vmin="100000000", vmax="200000000")
+    drange = expected_filter(kind="contract", dfrom="2025-01-01", dto="2025-12-31")
+    stale = expected_filter(kind="dataset", fresh="stale")
+    cat = "Construction & works"
+    cat_contracts = expected_filter(kind="contract", cat=cat)
+    parent = "Ministry of Finance"
+    parent_rows = expected_filter(parent=parent)
+    parent_first = sorted(parent_rows["rows"], key=lambda r: r["date"], reverse=True)[0]
+    assert vrange["total"] == 142, vrange["total"]
+    assert drange["total"] == 3830, drange["total"]
+    assert stale["total"] == 1349, stale["total"]
+    assert cat_contracts["total"] == 2939, cat_contracts["total"]
+    assert parent_rows["total"] == 771, parent_rows["total"]
+    assert parent_first["parent"] == parent and parent_first["agency"] != parent
+
+    # Cross-feature: a literal deep link exported as-is. `#kind=contract&sort=value-desc`
+    # matches every contract award (>100 rows, so the CSV proves it exports all
+    # pages of the hash-filtered set, not the 100 rendered rows and not the
+    # unfiltered archive). The first title must be safe for CSV (no formula lead).
+    contracts_desc = expected_value_desc(expected_filter(kind="contract")["rows"])
+    cross_hash = "kind=contract&sort=value-desc"
+    cross_first = contracts_desc[0]["title"]
+    assert len(contracts_desc) == 17825, len(contracts_desc)
+    assert len(contracts_desc) > 100
+    assert cross_first[:1] not in "=+-@", cross_first
+    assert len(set(r["title"] for r in contracts_desc)) > 0
+
+    return {
+        "meta": meta,
+        "initialMatching": total,
+        "pagesAll": pages_all,
+        "lastPageRows": total - (pages_all - 1) * 100,
+        "ltaContract": lta["total"],
+        "ltaContractPages": (lta["total"] + 99) // 100,
+        "ltaAgency": agency["total"],
+        "firstTitle": ordered[0]["title"],
+        "page2FirstTitle": ordered[100]["title"],
+        "vrange": vrange["total"],
+        "drange": drange["total"],
+        "stale": stale["total"],
+        "cat": cat,
+        "catContracts": cat_contracts["total"],
+        "parent": parent,
+        "parentFinance": parent_rows["total"],
+        "parentFirstAgency": parent_first["agency"],
+        "crossExport": {
+            "hash": cross_hash,
+            "rows": len(contracts_desc),
+            "firstTitle": cross_first,
+        },
+    }
+

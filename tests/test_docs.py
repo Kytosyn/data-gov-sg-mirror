@@ -147,7 +147,7 @@ class ArchitectureDocTests(unittest.TestCase):
         for sort in sorts:
             self.assertIn("`%s`" % sort, self.flat, sort)
 
-        for control in ("q", "kind", "agency", "cat", "fresh", "sort", "dfrom", "dto", "vmin", "vmax"):
+        for control in ("q", "kind", "agency", "parent", "cat", "fresh", "sort", "dfrom", "dto", "vmin", "vmax"):
             self.assertIn("`%s`" % control, self.flat, control)
 
         # The search haystack in the template covers these seven fields.
@@ -196,7 +196,7 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
     def test_dictionary_covers_every_record_field(self):
         record_keys = list(self.snap["records"][0].keys())
         self.assertEqual(record_keys, ["kind", "title", "agency", "category", "date", "value",
-                                       "unit", "party", "ref", "note"])
+                                       "unit", "party", "ref", "note", "parent"])
         for key in record_keys:
             self.assertIn("`%s`" % key, self.raw, key)
 
@@ -214,7 +214,7 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
 
 
 class InternalLinkTests(unittest.TestCase):
-    DOCS = ["README.md", "NOTICE", "docs/ARCHITECTURE.md", "docs/AUDIT.md", "docs/ROADMAP.md"]
+    DOCS = ["README.md", "NOTICE", "docs/ARCHITECTURE.md", "docs/AUDIT.md", "docs/REFRESH.md", "docs/ROADMAP.md"]
 
     def test_relative_links_resolve(self):
         for rel in self.DOCS:
