@@ -256,6 +256,13 @@ vanilla JavaScript in the page.
   `desc` (the dataset `description`; record rows have no `desc`). Dataset rows
   search their name, agency, format and description; contract/tender/budget
   rows also search supplier/bidder, tender reference and the note/status.
+- **Agency acronym aliases** (`q` token): a term that is an agency acronym
+  (`MOH`, `HDB`, `A*STAR`, `PUB`, …) is matched token-level and exact against
+  the `AGENCY_ALIASES` table embedded as `const ALIAS` — the row's `agency`
+  must be one of the alias's agency strings instead of the token being a
+  substring of the haystack — so `pub` returns the 762 Public Utilities Board
+  rows instead of the 2,369 rows where the substring "pub" occurs (mostly
+  inside "public"). See §6.3.
 - **Filters**: collection `kind` (`dataset`, `contract`, `tender`, `budget`),
   dataset freshness `fresh` (`fresh` ≤ 30 days, `recent` 31–90, `aging` 91–365,
   `old` 1–2 years, `stale` > 2 years; records have no age and drop out when a
@@ -359,6 +366,43 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
   URLs, Next, reload on page 2, Back/Forward, clamping).
 
+### 6.3 Agency acronyms
+
+Business-development shorthand (`MOH`, `HDB`, `A*STAR`, `PUB`) never appears in
+the agency strings, and as substrings the acronyms match the wrong rows (`pub`
+matched 2,369 rows, mostly "public"; `lta` 3,675; `moh` only 131 of the 444
+Ministry of Health rows). The explorer resolves them through an explicit table.
+
+- **Table.** `AGENCY_ALIASES` in `build.py`: lower-case alias key →
+  `(acronym shown in the notice, [exact agency string(s)])`. Curated, not
+  derived; `tests/test_aliases.py` asserts every target is a snapshot agency
+  string with rows. Targets are the agency's own string (the ministry's
+  `…-Ministry Headquarter` form where the snapshot has one, otherwise the
+  string carrying most of its rows); named sub-units stay separate strings and
+  stay reachable through the Agency filter. The table is emitted, sorted and
+  deduplicated, as the page payload `const ALIAS` (`key → [acronym, targets]`),
+  so the page stays one self-contained file with no new dependency.
+- **Matching.** `aliasKey()` lower-cases the query token and strips spaces and
+  the punctuation `*`, `.`, `-`; `resolveAlias()` looks the result up in `ALIAS`
+  (exact key equality, never substring). `queryTokens()` resolves the whole
+  query first (so `a star` and `A*STAR` behave like `astar`), then each
+  whitespace-separated token: an alias token matches a row only when
+  `r.agency` is one of the alias targets, every other token keeps the
+  substring haystack test. Multiple tokens stay ANDed (`nea cleaning`).
+- **Notice.** A single-term acronym query restricts the result to the agency
+  and shows `Agency: <agency string> (<ACRONYM>)` in `#aliasnote`, a
+  `role="status"` / `aria-live="polite"` element next to the stats tiles,
+  written with `textContent` (plain text, never `innerHTML`) and hidden with
+  `.sgd-alias:empty { display: none; }` when empty. The acronym is not repeated
+  when the agency string already ends with it (`… (CCCS)`). The next keystroke
+  re-resolves the query, so a query that is no longer an acronym clears it.
+- **Unchanged.** A query that is not an alias key keeps the substring
+  behaviour exactly (`cleaning` → the same 184 rows).
+- **Pinned by**: `tests/test_aliases.py` (table, targets, resolution, docs) and
+  the `alias` mode of `tests/ui_browser_check.mjs` (real Chromium: the 444 /
+  937 / 762 / 1,268 row counts, the notice, the cleared notice, and `cleaning`
+  unchanged).
+
 ---
 
 ## 7. Refresh cadence and operations
@@ -446,6 +490,11 @@ suite is `python3 -m unittest discover -s tests -t .`.
 - No snapshot diff or change history yet (backlog); two snapshots can be
   compared with `diff` on `data/<date>/catalogue.json` by hand.
 - Procurement categories are a keyword heuristic, not the publisher's taxonomy.
+- Agency strings are used verbatim, so spelling variants of the same agency
+  (e.g. `Housing and Development Board` in GeBIZ vs `Housing & Development
+  Board` in the catalogue) stay separate rows and separate aliases targets: an
+  acronym alias covers the agency's own snapshot string only, and the Agency
+  filter lists every variant.
 - Coverage dates are missing for much of the catalogue (see the README data
   quality findings); where a source leaves a date missing or unparseable the
   row keeps an empty date and drops out of date-filtered views.

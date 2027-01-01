@@ -245,7 +245,7 @@ def snapshot() -> dict:
 def extract_payload(html: str) -> dict:
     """Parse the ``const NAME = ...;`` payload lines embedded in index.html."""
     out = {}
-    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
+    for name in ("META", "AG", "ALIAS", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
         match = re.search(r"^const %s = (.*);$" % name, html, re.MULTILINE)
         if not match:
             raise AssertionError("payload line for %s not found in HTML" % name)
@@ -297,11 +297,60 @@ def view_rows() -> list:
     return rows
 
 
+def agency_alias_key(text: str) -> str:
+    """Lower-case a query token and strip spaces and punctuation (*, ., -).
+
+    Mirrors ``aliasKey()`` in templates/explorer.html.
+    """
+    return re.sub(r"[\s*.\-]+", "", (text or "").lower())
+
+
+def resolve_agency_alias(text: str):
+    """The ``(acronym, targets)`` entry for ``text``, or None.
+
+    Mirrors ``resolveAlias()`` in templates/explorer.html; the table itself is
+    ``build.AGENCY_ALIASES`` (embedded into the page as ``const ALIAS``).
+    """
+    key = agency_alias_key(text)
+    if not key:
+        return None
+    return build.AGENCY_ALIASES.get(key)
+
+
+def query_terms(q: str):
+    """Query text -> (terms, alias) mirroring ``queryTokens()`` in the template.
+
+    Each term is ``(raw_token, alias_or_None)``; ``alias`` is the alias entry
+    when the whole query is a single acronym (the case that shows the notice).
+    """
+    text = " ".join((q or "").lower().split())
+    if not text:
+        return [], None
+    whole = resolve_agency_alias(text)
+    if whole:
+        return [(text, whole)], whole
+    terms = [(token, resolve_agency_alias(token)) for token in text.split(" ")]
+    alias = terms[0][1] if len(terms) == 1 else None
+    return terms, alias
+
+
+def alias_notice(alias) -> str:
+    """Notice text for an alias entry, mirroring ``aliasNotice()`` in the template."""
+    if not alias:
+        return ""
+    acronym, targets = alias
+    shown = " / ".join(targets)
+    tail = "(%s)" % acronym
+    if re.sub(r"\s+", " ", shown).lower().endswith(tail.lower()):
+        return "Agency: " + shown
+    return "Agency: " + shown + " " + tail
+
+
 def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = "",
                     fresh: str = "", dfrom: str = "", dto: str = "",
                     vmin: str = "", vmax: str = "") -> dict:
     """Counts the explorer should show for these filter values (no sorting)."""
-    terms = [t for t in (q or "").lower().split() if t]
+    terms, _alias = query_terms(q)
     vmin_f = float(vmin) if vmin not in ("", None) else None
     vmax_f = float(vmax) if vmax not in ("", None) else None
     out = []
@@ -325,7 +374,17 @@ def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = ""
                 continue
             if vmax_f is not None and r["value"] > vmax_f:
                 continue
-        if any(term not in r["hay"] for term in terms):
+        ok = True
+        for token, alias in terms:
+            if alias is not None:
+                # acronym token: the row's agency must be one of the alias targets
+                if r["agency"] not in alias[1]:
+                    ok = False
+                    break
+            elif token not in r["hay"]:
+                ok = False
+                break
+        if not ok:
             continue
         out.append(r)
     return {
@@ -500,8 +559,10 @@ def hash_ui_expectations() -> dict:
 
     lta = expected_filter(q="lta", kind="contract")
     ordered = expected_value_desc(lta["rows"])
-    assert lta["total"] == 3514, lta["total"]
-    assert len(ordered) == 3514
+    # "lta" is an agency acronym alias: the 697 Land Transport Authority
+    # contract awards (the raw substring used to match 3,514 rows).
+    assert lta["total"] == 697, lta["total"]
+    assert len(ordered) == 697
     assert ordered[0]["value"] >= ordered[1]["value"]
     assert len(ordered) > 200
 
@@ -534,4 +595,61 @@ def hash_ui_expectations() -> dict:
         "cat": cat,
         "catContracts": cat_contracts["total"],
     }
+
+
+# ---------------------------------------------------------------------------
+# Agency acronym aliases: expectation object for the "alias" UI mode
+#
+# A query that is a single agency acronym (after lower-casing and stripping
+# spaces, "*", "." and "-") restricts the result to that agency's rows and
+# shows "Agency: <agency> (<ACRONYM>)" in the polite status line. Every other
+# query keeps the substring haystack search unchanged.
+# ---------------------------------------------------------------------------
+
+ALIAS_QUERIES = [
+    # the CoS-measured acronyms: the agency's own rows, not the substring noise
+    "moh", "astar", "pub", "hdb",
+    # case, punctuation and spacing variants resolve identically
+    "MOH", "moh.", "Moh", "A*STAR", "a star", "govtech", "cccs",
+    # a multi-token query stays ANDed: the acronym term restricts, the rest is substring
+    "nea cleaning",
+    # non-alias queries keep the substring behaviour exactly
+    "cleaning",
+]
+
+
+def alias_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs alias``."""
+    payload = snapshot()["payload"]
+    total = len(payload["D"]) + len(payload["R"])
+    cases = []
+    for q in ALIAS_QUERIES:
+        expected = expected_filter(q=q)
+        _terms, alias = query_terms(q)
+        cases.append({
+            "name": q.replace(" ", "_"),
+            "q": q,
+            "total": expected["total"],
+            "agencies": expected["agencies"],
+            "acronym": alias[0] if alias else "",
+            "targets": list(alias[1]) if alias else [],
+            "notice": alias_notice(alias),
+        })
+    by_name = {c["name"]: c for c in cases}
+    # The CoS acceptance numbers, pinned to the committed snapshot: every row of
+    # the alias's agency and nothing else.
+    assert by_name["moh"]["total"] == 444 and by_name["moh"]["notice"] == \
+        "Agency: Ministry of Health-Ministry Headquarter (MOH)", by_name["moh"]
+    assert by_name["astar"]["total"] == 937, by_name["astar"]
+    assert by_name["pub"]["total"] == 762, by_name["pub"]
+    assert by_name["hdb"]["total"] == 1268, by_name["hdb"]
+    for variant in ("MOH", "moh.", "Moh"):
+        assert by_name[variant.replace(" ", "_")]["total"] == 444, variant
+        assert by_name[variant.replace(" ", "_")]["notice"] == by_name["moh"]["notice"], variant
+    for variant in ("A*STAR", "a_star"):
+        assert by_name[variant]["total"] == 937, variant
+    # non-alias queries: unchanged substring counts, no notice
+    assert by_name["cleaning"]["total"] == 184 and by_name["cleaning"]["notice"] == "", by_name["cleaning"]
+    assert by_name["nea_cleaning"]["total"] == 18, by_name["nea_cleaning"]
+    return {"initialMatching": total, "cases": cases}
 
