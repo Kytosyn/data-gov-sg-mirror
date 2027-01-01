@@ -32,7 +32,8 @@ date range and SGD value, sort, and page through all of it.
 
 Filters: collection, agency (150 distinct), category (22 distinct), dataset
 freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
-newest, oldest, value high→low, value low→high, title, agency.
+newest, oldest, value high→low, value low→high, tender value high→low, title,
+agency.
 
 ---
 
@@ -77,6 +78,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,613 rows |
 | Filter contracts by agency / category / date / SGD value | — | ✅ |
 | Search across every collection at once | — | ✅ |
+| Rank contracts by tender total | — (one row per award line) | ✅ `tender-value-desc` sums a tender's award lines; each line shows `Tender total S$… · N lines` |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
 | Duplicate detection | — | ✅ 54 names found |
@@ -136,6 +138,15 @@ Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`,
 Value units differ per collection and must not be summed across them: contract
 awards are totals, SLA figures are monthly rent, budget lines are S$ millions
 scaled to SGD, and fiscal balance lines can be negative.
+
+A contract row is one GeBIZ **award line**; the tender total is the sum of its
+award lines (a tender awarded over several lines — multi-supplier awards — is
+one contract). The rollup only ever sums `kind` `contract` rows in `unit`
+`SGD`: SLA `SGD/month` tenders and budget lines never enter a tender total.
+`build.py` embeds it as the payload const `TENDER` (`[ref, total, lines,
+suppliers]`, sorted by ref, tenders with 2+ lines); each line of such a tender
+shows `Tender total S$… · N lines` in its row subline, and the
+`tender-value-desc` sort ranks contract rows by their tender total.
 
 ---
 
@@ -205,6 +216,13 @@ catalogue**.
   **1,248** of S$10 M or more; **6,151** distinct suppliers.
   Top agencies by awarded value: Land Transport Authority S$34.8 bn, Housing &
   Development Board S$33.4 bn, Ministry of Health S$10.4 bn.
+- The award lines belong to **11,413 distinct tenders**; **1,669** tenders have
+  2+ award lines (8,081 rows — 45.3% of the award rows and 13.1% of the awarded
+  value; the largest has 135 lines). The biggest contract is
+  **HLTHQ0ETT25000104**: S$2.46 bn over 2 lines / 2 suppliers (RICH
+  CONSTRUCTION COMPANY PTE. LTD. S$1.71 bn + SHIMIZU CORPORATION S$747.61 M),
+  while the biggest single award line is HLTHQ0ETT24000046 (S$1.81 bn, 1 line)
+  — which is why the explorer has a tender-level sort.
 - **639** GeBIZ tenders closed with no award (row kept as a tender, no value).
 - **589** SLA state-property tender results (2004 → 2025); 521 carry a numeric
   **monthly** rent (unit `SGD/month`), the rest read `No Award` / `No Bidders`.
@@ -381,8 +399,17 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
   format tag, description, records) that must render escaped; its `hash` mode
   covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  and Back, validation) and its `tender` mode covers the tender-level sort
+  (biggest contract first, its lines adjacent, tender total in the subline, the
+  six existing sorts and the counts unchanged). Skipped with a clear message if
+  Node or Chromium is not installed.
+- `tests/test_tender_rollup.py` — the tender-level rollup: award lines summed
+  per tender reference (11,413 contract refs, 1,669 tenders with 2+ lines, max
+  135 lines, HLTHQ0ETT25000104 at S$2.46 bn over 2 lines / 2 suppliers, the
+  biggest single line HLTHQ0ETT24000046 sorting second), only `unit === "SGD"`
+  contract rows summed (SLA `SGD/month` and budget rows never enter a total),
+  the `TENDER` payload, the tender-total subline and the `tender-value-desc`
+  sort option.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,

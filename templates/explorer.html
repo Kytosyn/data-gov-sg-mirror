@@ -54,6 +54,7 @@ __STYLE__
           <option value="date-asc">Oldest first</option>
           <option value="value-desc">Value high→low</option>
           <option value="value-asc">Value low→high</option>
+          <option value="tender-value-desc">Tender value high→low</option>
           <option value="title-asc">Title A–Z</option>
           <option value="agency-asc">Agency A–Z</option>
         </select>
@@ -173,6 +174,20 @@ __PAYLOAD__
     r.agencyKey = r.agency.toLowerCase();
     r.hay = [r.title, r.agency, r.cat, r.party, r.ref, r.note, r.desc].join(" ").toLowerCase();
   });
+
+  // Per-tender rollup: one contract row is one GeBIZ award LINE, so the lines of
+  // a tender that was awarded over 2+ lines are summed here. TENDER rows are
+  // [ref, tender total, lines, distinct suppliers] for tenders with more than
+  // one line (a single-line tender's total is the line's own value). Only
+  // unit === "SGD" contract rows ever enter a tender total. Contract:
+  // docs/ARCHITECTURE.md "Tender rollup".
+  var TENDER_TOTALS = Object.create(null);
+  TENDER.forEach(function (t) {
+    TENDER_TOTALS[t[0]] = { total: t[1], lines: t[2], suppliers: t[3] };
+  });
+  ROWS.forEach(function (r) {
+    r.tender = (r.kind === "contract" && r.unit === "SGD" && r.ref) ? TENDER_TOTALS[r.ref] || null : null;
+  });
   var FRESH_COUNTS = {};
   FRESH.forEach(function (b) { FRESH_COUNTS[b.key] = 0; });
   ROWS.forEach(function (r) { if (r.fresh) FRESH_COUNTS[r.fresh] += 1; });
@@ -267,6 +282,12 @@ __PAYLOAD__
     if (r.ref) bits.push(r.ref);
     if (r.party) bits.push(r.party);
     if (r.note) bits.push(r.note);
+    if (r.tender) {
+      // A tender awarded over several lines is one contract: show what the
+      // whole tender is worth and how many award lines it was split into.
+      bits.push("Tender total " + money(r.tender.total));
+      bits.push(r.tender.lines.toLocaleString() + " lines");
+    }
     body = esc(r.title);
     if (bits.length) body += '<div class="sub2">' + bits.map(esc).join(" · ") + "</div>";
     return body;
@@ -285,7 +306,7 @@ __PAYLOAD__
   // with Back/Forward. Empty and default values are omitted: the default view
   // has no hash at all. Contract: docs/ARCHITECTURE.md "Shareable links".
   var HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
-  var SORTS = ["date-desc", "date-asc", "value-desc", "value-asc", "title-asc", "agency-asc"];
+  var SORTS = ["date-desc", "date-asc", "value-desc", "value-asc", "tender-value-desc", "title-asc", "agency-asc"];
   var DEFAULT_SORT = "date-desc";
   var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
 
@@ -440,8 +461,36 @@ __PAYLOAD__
     applyHash(raw);
   }
 
+  // The value a contract row is ranked by in the "tender-value-desc" sort: the
+  // embedded tender total for a tender awarded over 2+ lines, else the line's
+  // own awarded amount (a single-line tender). Non-contract rows never reach
+  // this; their value is a different unit (SGD/month rent, budget line).
+  function tenderValue(r) {
+    if (r.tender) return r.tender.total;
+    return r.value == null ? -Infinity : r.value;
+  }
+
   function compare(a, b, sort) {
     switch (sort) {
+      case "tender-value-desc": {
+        // Contract rows only (unit SGD): rank by the tender's total awarded
+        // value, so the biggest CONTRACT is first, not the biggest award line.
+        // Ties go by ref A–Z, which also keeps every line of a tender
+        // adjacent; lines of one tender are ordered by value high→low. Rows
+        // of any other collection follow in the default order and are never
+        // ranked by a tender total.
+        var ac = a.kind === "contract" && a.unit === "SGD";
+        var bc = b.kind === "contract" && b.unit === "SGD";
+        if (ac !== bc) return ac ? -1 : 1;
+        if (!ac) return compare(a, b, DEFAULT_SORT);
+        var at = tenderValue(a), bt = tenderValue(b);
+        if (at !== bt) return bt - at;
+        if (a.ref !== b.ref) return a.ref < b.ref ? -1 : 1;
+        var av = a.value == null ? -Infinity : a.value;
+        var bv = b.value == null ? -Infinity : b.value;
+        if (av !== bv) return bv - av;
+        return a.titleKey < b.titleKey ? -1 : a.titleKey > b.titleKey ? 1 : 0;
+      }
       case "date-asc": return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
       case "value-desc": return (b.value == null ? -Infinity : b.value) - (a.value == null ? -Infinity : a.value);
       case "value-asc": return (a.value == null ? Infinity : a.value) - (b.value == null ? Infinity : b.value);

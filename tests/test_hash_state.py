@@ -69,7 +69,8 @@ class HashKeyContractTests(unittest.TestCase):
     def test_sort_vocabulary_matches_the_sort_select(self):
         block = re.search(r'<select id="sort"[^>]*>(.*?)</select>', TEMPLATE, re.S).group(1)
         options = re.findall(r'<option value="([a-z-]+)">', block)
-        self.assertEqual(len(options), 6)
+        self.assertEqual(len(options), 7)
+        self.assertIn("tender-value-desc", options)
         self.assertEqual(js_list("SORTS"), options)
         self.assertEqual(options[0], helpers.HASH_DEFAULT_SORT)
 

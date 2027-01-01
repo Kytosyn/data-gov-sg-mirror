@@ -992,10 +992,198 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "tender": Tender value high→low — contracts ranked by their tender total
+//
+// One contract row is one GeBIZ award LINE; a tender awarded over several
+// lines is one contract. This mode pins the new sort: the biggest CONTRACT
+// (HLTHQ0ETT25000104, two award lines) is first, its lines stay adjacent, the
+// tender total and line count appear in the row subline, the biggest single
+// LINE (HLTHQ0ETT24000046) sorts second, and the counts, paging and the six
+// existing sorts are unchanged.
+
+const READ_TENDER_ROWS = `(() => {
+  const titleOf = (cell) => {
+    if (!cell) return "";
+    let out = "";
+    for (const node of Array.from(cell.childNodes)) {
+      if (node.nodeType === 3) { out += node.textContent; continue; }
+      if (node.nodeType === 1 && node.tagName === "A") { out += node.textContent; continue; }
+      break;
+    }
+    return out.trim();
+  };
+  return Array.from(document.querySelectorAll("#rows tr")).map((tr) => {
+    const cell = tr.querySelector("td.name");
+    const sub = cell ? cell.querySelector(".sub2") : null;
+    const subText = sub ? sub.textContent : "";
+    return {
+      ref: subText ? subText.split(" · ")[0] : "",
+      sub: subText,
+      title: titleOf(cell),
+      value: tr.children[5] ? tr.children[5].textContent.trim() : "",
+      kind: tr.children[1] ? tr.children[1].textContent.trim() : "",
+      hasTenderTotal: subText.indexOf("Tender total S$") !== -1,
+    };
+  });
+})()`;
+
+async function runTender(page, expect, checks, obs) {
+  const base = pageUrl(process.argv[3]);
+  await page.goto(base);
+
+  // -- the sort select keeps the six existing sorts and adds the new one -----
+  const options = await page.evaluate(`({
+    values: Array.from(document.querySelectorAll("#sort option")).map((o) => o.value),
+    labels: Array.from(document.querySelectorAll("#sort option")).map((o) => o.textContent),
+  })`);
+  obs.sortOptions = options;
+  checks.equal("sort select offers the six existing sorts plus tender-value-desc", options.values, expect.sorts);
+  for (const sort of expect.sorts) {
+    checks.equal(`sort option label: ${sort}`, options.labels[options.values.indexOf(sort)], expect.sortLabels[sort]);
+  }
+  checks.equal("the new option is labelled 'Tender value high→low'",
+    options.labels[options.values.indexOf(expect.tenderSort)], "Tender value high→low");
+
+  // -- the default view is untouched by the new option ------------------------
+  const initial = await page.evaluate(READ_STATE);
+  checks.equal("default view: result count unchanged", parseCount(initial.stats[0]), expect.initialMatching);
+  checks.equal("default view: contract rows unchanged", parseCount(initial.stats[2]), expect.contracts);
+  checks.equal("default view: sort is still date-desc", await page.evaluate(`document.getElementById("sort").value`), "date-desc");
+
+  // -- Tender value high→low: page 1 ------------------------------------------
+  await setFilters(page, { sort: expect.tenderSort });
+  const state = await page.evaluate(READ_STATE);
+  const rows = await page.evaluate(READ_TENDER_ROWS);
+  obs.first = rows.slice(0, 5);
+  checks.equal("tender sort: matching count unchanged (26,241 rows)",
+    parseCount(state.stats[0]), expect.initialMatching);
+  checks.equal("tender sort: contract rows unchanged (17,825)",
+    parseCount(state.stats[2]), expect.contracts);
+  checks.equal("tender sort: records in archive stat unchanged (20,613)",
+    parseCount(state.stats[6]), expect.meta.records);
+  checks.add("tender sort: pager is page 1 of the whole archive",
+    state.pinfo === `Showing 1–100 of ${fmt(expect.initialMatching)} · page 1 of ${fmt(expect.pagesAll)}`,
+    state.pinfo);
+  checks.equal("tender sort: page 1 renders 100 rows", state.rowCount, 100);
+  checks.equal("tender sort: the hash carries the new sort",
+    await page.evaluate(`location.hash`), "#sort=" + expect.tenderSort);
+
+  checks.equal("first row is the biggest tender (not the biggest line)", rows[0].ref, expect.top.ref);
+  checks.equal("first row title", rows[0].title, expect.line1.title);
+  checks.add("first row subline shows the tender total and the line count",
+    rows[0].sub.includes(expect.top.subline), rows[0].sub);
+  checks.add("first row subline keeps the reference, supplier and status",
+    rows[0].sub.indexOf(expect.line1.ref) === 0 && rows[0].sub.includes(expect.line1.party) && rows[0].sub.includes("Awarded"),
+    rows[0].sub);
+  checks.equal("first row value cell stays the line's own awarded amount", rows[0].value, expect.line1.value);
+  checks.equal("the second line of the same tender follows immediately (adjacent)",
+    rows[1].ref, expect.line1.ref);
+  checks.equal("second row is the tender's other award line", rows[1].value, expect.line2.value);
+  checks.add("second row shows the same tender total and line count",
+    rows[1].sub.includes(expect.top.subline), rows[1].sub);
+  checks.equal("third row is the next biggest contract (the biggest single line)",
+    rows[2].ref, expect.second.ref);
+  checks.equal("third row value", rows[2].value, expect.second.value);
+  checks.add("a single-line tender shows no Tender total in its subline",
+    rows[2].hasTenderTotal === false, rows[2].sub);
+  checks.equal("page 1 refs and order match the Python reference",
+    rows.map((r) => r.ref), expect.firstRows.slice(0, 100).map((r) => r.ref));
+  checks.equal("page 1 titles match the Python reference",
+    rows.map((r) => r.title), expect.firstRows.slice(0, 100).map((r) => r.title));
+
+  // -- paging semantics unchanged: Next adds page=1, page 2 holds rows 101-200 -
+  await page.evaluate(`document.getElementById("next").click()`);
+  const page2 = await page.evaluate(READ_STATE);
+  const rows2 = await page.evaluate(READ_TENDER_ROWS);
+  obs.page2 = { pinfo: page2.pinfo, first: rows2.slice(0, 3) };
+  checks.equal("Next adds page=1 to the hash", await page.evaluate(`location.hash`),
+    "#sort=" + expect.tenderSort + "&page=1");
+  checks.add("page 2 shows rows 101–200 of the same set",
+    page2.pinfo === `Showing 101–200 of ${fmt(expect.initialMatching)} · page 2 of ${fmt(expect.pagesAll)}`,
+    page2.pinfo);
+  checks.equal("page 2 renders 100 rows", page2.rowCount, 100);
+  checks.equal("page 2 first rows match the Python reference",
+    rows2.slice(0, 3).map((r) => r.ref), expect.page2.map((r) => r.ref));
+  await page.evaluate(`document.getElementById("prev").click()`);
+  checks.equal("Prev returns to page 1 of the tender ranking",
+    await page.evaluate(`location.hash`), "#sort=" + expect.tenderSort);
+
+  // -- walk every page: contract rows first, lines of one tender adjacent -----
+  let guard = 0;
+  const walk = [];
+  for (;;) {
+    const pageRows = await page.evaluate(READ_TENDER_ROWS);
+    for (const r of pageRows) walk.push({ ref: r.ref, kind: r.kind, hasTenderTotal: r.hasTenderTotal });
+    if (await page.evaluate(`document.getElementById("next").disabled`)) break;
+    await page.evaluate(`document.getElementById("next").click()`);
+    if (++guard > 400) throw new Error("tender paging walk did not terminate");
+  }
+  obs.walkRows = walk.length;
+  checks.equal("paging walks every row of the result set", walk.length, expect.initialMatching);
+  const contractRows = walk.slice(0, expect.contracts);
+  const otherRows = walk.slice(expect.contracts);
+  const nonContracts = contractRows.filter((r) => r.kind !== "Contract awards");
+  checks.add("the first 17,825 rows are contract awards", nonContracts.length === 0,
+    JSON.stringify(nonContracts.slice(0, 3)));
+  checks.add("every other collection follows the contract rows", otherRows.every((r) => r.kind !== "Contract awards"),
+    JSON.stringify(otherRows.filter((r) => r.kind === "Contract awards").slice(0, 3)));
+
+  const seen = new Set();
+  let blocks = 0;
+  let prevRef = null;
+  let contiguous = true;
+  for (const r of contractRows) {
+    if (r.ref !== prevRef) {
+      if (seen.has(r.ref)) { contiguous = false; break; }
+      seen.add(r.ref);
+      blocks += 1;
+      prevRef = r.ref;
+    }
+  }
+  obs.tenderBlocks = blocks;
+  checks.add("lines of the same tender are adjacent (one block per tender)", contiguous);
+  checks.equal("every contract tender appears as exactly one block", blocks, expect.refs);
+  const withTotal = contractRows.filter((r) => r.hasTenderTotal);
+  checks.equal("every line of a multi-line tender shows the tender total", withTotal.length, expect.multiLineRows);
+  checks.equal("tenders with more than one award line", new Set(withTotal.map((r) => r.ref)).size, expect.multiLineRefs);
+
+  // -- the other six sorts still work -----------------------------------------
+  for (const sort of expect.sorts) {
+    if (sort === expect.tenderSort) continue;
+    await setFilters(page, { sort });
+    const st = await page.evaluate(READ_STATE);
+    const rws = await page.evaluate(READ_TENDER_ROWS);
+    const expectedRows = expect.sortsFirstRows[sort];
+    checks.equal(`sort ${sort}: result count unchanged`, parseCount(st.stats[0]), expect.initialMatching);
+    checks.add(`sort ${sort}: first rows keep their existing order`,
+      JSON.stringify(rws.slice(0, expectedRows.length).map((r) => r.title)) ===
+      JSON.stringify(expectedRows.map((r) => r.title)),
+      JSON.stringify(rws.slice(0, expectedRows.length).map((r) => r.title)));
+  }
+
+  // -- a shared link carrying the new sort ------------------------------------
+  await page.navigate("about:blank");
+  await page.goto(base + "#kind=contract&sort=" + expect.tenderSort);
+  const linked = await page.evaluate(READ_STATE);
+  const linkedRows = await page.evaluate(READ_TENDER_ROWS);
+  obs.linked = { matching: parseCount(linked.stats[0]), first: linkedRows[0] };
+  checks.equal("hash link with kind=contract&sort=tender-value-desc: contract count",
+    parseCount(linked.stats[0]), expect.contracts);
+  checks.add("hash link: first row is the same biggest tender",
+    linkedRows[0].ref === expect.top.ref && linkedRows[0].sub.includes(expect.top.subline),
+    linkedRows[0].sub);
+  checks.equal("hash link: sort control restored",
+    await page.evaluate(`document.getElementById("sort").value`), expect.tenderSort);
+
+  checks.add("no console errors or uncaught exceptions (tender mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "tender"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|tender> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1209,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "tender") {
+      await runTender(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }
