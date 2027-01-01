@@ -137,6 +137,14 @@ Value units differ per collection and must not be summed across them: contract
 awards are totals, SLA figures are monthly rent, budget lines are S$ millions
 scaled to SGD, and fiscal balance lines can be negative.
 
+Two publisher quirks are kept as published and pinned in
+[`tests/test_data_quality.py`](tests/test_data_quality.py): **six record keys
+carry an exact duplicate** — 2 SLA award rows shipped twice, and 4 budget rows
+whose title omits the sector so two zero-value sectors collide — and **supplier
+names are verbatim** (6,151 distinct strings), even where the publisher varies
+case or a trailing legal form (`LEE & LEE` vs `LEE & LEE LLP`). See §10 of
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ---
 
 ## Data quality findings (snapshot 2027-01-01)
@@ -400,6 +408,15 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   fails on a stale page or a corrupt archive file); the browser check runs
   against the HTTP origin too. Skipped browser part when Node or Chromium is
   missing.
+- `tests/test_data_quality.py` — the snapshot's data-quality invariants, pinned
+  so a refactor or a refresh cannot move them silently: row counts and units
+  (17,825 contracts, 1,228 tenders = 639 GeBIZ no-award + 589 SLA, 1,560 budget
+  lines, 5,628 datasets; 20,024 `SGD` + 589 `SGD/month`), contract completeness
+  and non-negative values, the 4 zero-value contract lines, day-first GeBIZ date
+  strings, the tender-rollup basis (11,413 refs, 1,669 multi-line, max 135
+  lines), budget negatives restricted to fiscal-position balance lines, the 6
+  allowlisted exact duplicates, 6,151 distinct supplier strings and the three
+  pinned money totals (contract, budget, SLA monthly rent).
 - `tests/test_docs.py` — the documentation matches the repository: `LICENSE`
   carries the Singapore Open Data Licence v1.0 text, `NOTICE` carries the
   attribution notice, every archived source (id, publisher, file, record count)
