@@ -300,10 +300,11 @@ paid add-ons). `vercel.json` pins the project to static output with no build
 step — `framework: null`, empty `buildCommand` and `installCommand`,
 `outputDirectory: "."` — and `.vercelignore` limits the upload to `index.html`,
 the dated `data/` archive, `README.md`, `NOTICE`, `LICENSE` and the Vercel
-config (tests, docs, templates and Python sources stay in Git only), so the
-attribution and licence travel with the deployed site. Every response carries
-`Cache-Control: public, max-age=0, must-revalidate`, so a new snapshot is
-visible as soon as a deployment lands.
+config (tests, docs, templates, Python sources and local-only tooling trees —
+`.venv/`, `venv/`, `.tox/`, `.mypy_cache/`, `.ruff_cache/`, `node_modules/` —
+stay in Git only), so the attribution and licence travel with the deployed
+site. Every response carries `Cache-Control: public, max-age=0,
+must-revalidate`, so a new snapshot is visible as soon as a deployment lands.
 
 The Vercel project **data-gov-sg-mirror** (team `kytosyns-projects`, free plan,
 `prj_CCGvgRF0XFm1zLNSyzc5ngD5qUzH`) is linked to `Kytosyn/data-gov-sg-mirror`

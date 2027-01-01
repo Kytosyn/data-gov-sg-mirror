@@ -7,7 +7,10 @@ These tests run offline against the repository. They assert that:
   header rule is well formed;
 * ``.vercelignore`` leaves exactly the deployable tree in the upload — the
   explorer page, the dated archive, the docs/attribution files and the Vercel
-  config — and keeps tests, docs, templates and Python sources out of it;
+  config — and keeps tests, docs, templates, Python sources and local-only
+  tooling trees (`.venv/`, `venv/`, `.tox/`, `.mypy_cache/`, `.ruff_cache/`,
+  `node_modules/`) out of it, so a contributor's virtualenv can neither bloat
+  the upload past the 100 MB static limit nor be committed;
 * the upload set, served over plain HTTP exactly as Vercel would serve it,
   passes every ``verify_deploy.py`` check: HTTP 200, page byte-identical to the
   repo ``index.html``, snapshot date and record counts matching the repo, and
@@ -88,8 +91,74 @@ class VercelConfigTests(unittest.TestCase):
     def test_vercelignore_keeps_dev_files_out_of_the_upload(self):
         with open(VERCELIGNORE, encoding="utf-8") as fh:
             lines = [ln.strip() for ln in fh if ln.strip() and not ln.strip().startswith("#")]
-        for expected in ("tests/", "docs/", "templates/", "*.py", ".git", ".vercel"):
+        for expected in ("tests/", "docs/", "templates/", "*.py", ".git", ".vercel",
+                         ".venv/", "venv/", ".tox/", ".mypy_cache/", ".ruff_cache/",
+                         "node_modules/"):
             self.assertIn(expected, lines)
+
+    def test_local_virtualenvs_stay_out_of_the_upload(self):
+        # A contributor's `python3 -m venv .venv` inside the checkout must not
+        # reach the Vercel upload set: a real one is ~330 MB, over the 100 MB
+        # static limit checked by test_upload_set_is_the_site_and_its_archive.
+        # Walk a throwaway tree that carries the committed .vercelignore plus a
+        # 101 MB sparse file under each local-only directory name.
+        local_only = (".venv", "venv", ".tox", ".mypy_cache", ".ruff_cache", "node_modules")
+        with tempfile.TemporaryDirectory(prefix="sg-gov-vercelignore-") as tmp:
+            shutil.copyfile(VERCELIGNORE, os.path.join(tmp, ".vercelignore"))
+            for rel in ("index.html", "vercel.json", "README.md", "NOTICE", "LICENSE",
+                        "data/%s/manifest.json" % helpers.SNAPSHOT_NAME):
+                path = os.path.join(tmp, *rel.split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write("placeholder\n")
+            for name in local_only:
+                # Top-level and nested: both .vercelignore and SKIP_DIRS match
+                # the directory name at any depth.
+                for parts in ((name, "lib", "chrome"), ("tools", name, "lib", "python.py")):
+                    path = os.path.join(tmp, *parts)
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "wb") as fh:
+                        fh.truncate(101 * 1024 * 1024)  # sparse: no disk cost, 101 MB if uploaded
+
+            files = verify_deploy.upload_files(tmp)
+            leaked = [rel for rel in files if set(rel.split("/")) & set(local_only)]
+            self.assertEqual(leaked, [], "local-only directories leaked into the upload set")
+            total = sum(os.path.getsize(os.path.join(tmp, *rel.split("/"))) for rel in files)
+            self.assertLess(total, 100 * 1024 * 1024, "upload set is %d bytes" % total)
+            self.assertEqual(sorted(files), [
+                ".vercelignore", "LICENSE", "NOTICE", "README.md",
+                "data/%s/manifest.json" % helpers.SNAPSHOT_NAME, "index.html", "vercel.json",
+            ])
+
+            # The Vercel CLI reads .vercelignore only, so the ignore file itself
+            # must name every one of these directories.
+            rules = verify_deploy.load_ignore_rules(tmp)
+            for name in local_only:
+                self.assertTrue(verify_deploy.is_ignored("%s/lib/chrome" % name, rules), name)
+                self.assertTrue(verify_deploy.is_ignored("tools/%s/lib/python.py" % name, rules), name)
+            self.assertFalse(verify_deploy.is_ignored("index.html", rules))
+
+            # And verify_deploy.SKIP_DIRS covers the same names on its own: with
+            # an empty ignore file upload_files() still never descends into them.
+            with open(os.path.join(tmp, ".vercelignore"), "w", encoding="utf-8") as fh:
+                fh.write("# empty\n")
+            self.assertEqual(verify_deploy.upload_files(tmp), files)
+
+        # Git ignores them too, so a venv created by a Python that writes no
+        # .venv/.gitignore of its own can never be committed by accident.
+        with open(os.path.join(helpers.ROOT, ".gitignore"), encoding="utf-8") as fh:
+            gitignore = {ln.strip() for ln in fh
+                         if ln.strip() and not ln.strip().startswith("#")}
+        for name in local_only:
+            self.assertIn(name + "/", gitignore)
+
+        # The real repo's upload set is unchanged: the explorer, the archive and
+        # the attribution/config files only — no local-only directory in it.
+        repo_files = verify_deploy.upload_files(helpers.ROOT)
+        self.assertEqual(sorted({rel.split("/")[0] for rel in repo_files}),
+                         [".vercelignore", "LICENSE", "NOTICE", "README.md",
+                          "data", "index.html", "vercel.json"])
+        self.assertEqual([rel for rel in repo_files if set(rel.split("/")) & set(local_only)], [])
 
     def test_upload_set_is_the_site_and_its_archive(self):
         files = verify_deploy.upload_files(helpers.ROOT)

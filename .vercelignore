@@ -1,12 +1,21 @@
 # .vercelignore — what the Vercel deployment does NOT upload.
 # Deployed: index.html (the explorer), data/ (dated archive snapshots),
 # README.md, NOTICE, LICENSE, vercel.json and this file. Everything else stays
-# in Git only.
+# in Git only: tests, docs, templates, Python sources, and the local-only
+# tooling trees a checkout grows (Python virtualenvs .venv/ and venv/, .tox/,
+# .mypy_cache/, .ruff_cache/, node_modules/). A virtualenv is ~330 MB, over the
+# 100 MB upload guard in tests/test_deploy.py, so it must never be uploaded.
 .git
 .gitignore
 .github/
 .vercel
 .pytest_cache/
+.venv/
+venv/
+.tox/
+.mypy_cache/
+.ruff_cache/
+node_modules/
 docs/
 tests/
 templates/

@@ -410,7 +410,12 @@ paid add-ons):
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
 - `.vercelignore` — uploads `index.html`, the dated `data/` archive, `README.md`,
   `NOTICE`, `LICENSE`, `vercel.json` and `.vercelignore`; keeps `tests/`,
-  `docs/`, `templates/`, `__pycache__/`, `*.py`, `.git`, `.vercel` in Git only.
+  `docs/`, `templates/`, `__pycache__/`, `*.py`, `.git`, `.vercel` in Git only,
+  plus the local-only tooling trees a contributor checkout grows (`.venv/`,
+  `venv/`, `.tox/`, `.mypy_cache/`, `.ruff_cache/`, `node_modules/`) — a
+  virtualenv inside the checkout would otherwise blow the 100 MB upload guard
+  that `tests/test_deploy.py` enforces. `verify_deploy.SKIP_DIRS` mirrors those
+  names so `upload_files()` never descends into them.
 - `verify_deploy.py` — `--local` stages that upload set and serves it over HTTP
   on 127.0.0.1; `--url https://data-gov-sg-mirror.vercel.app` runs the same
   checks against the live site. Checks: HTTP 200, served page byte-identical to
