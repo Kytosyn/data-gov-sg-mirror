@@ -121,7 +121,8 @@ __PAYLOAD__
   var $ = function (id) { return document.getElementById(id); };
 
   // Unified row view. Dataset rows: [id,name,agency,fmt,updated,age,covStart,covEnd,deprecated,description]
-  // Record rows: [kind,title,agency,cat,date,value,unit,party,ref,note]
+  // Record rows: [kind,title,agency,cat,date,value,unit,party,ref,note,src]
+  // (`src` is the index into SRC, the fixed source-key order that mirrors META.sources)
   var KIND_LABEL = {
     dataset: "Datasets", contract: "Contract awards", tender: "Tenders", budget: "Budget lines"
   };
@@ -164,10 +165,21 @@ __PAYLOAD__
     ROWS.push({
       kind: KINDS[r[0]], title: r[1], agency: AG[r[2]], cat: CAT[r[3]],
       date: r[4] || "", value: r[5], unit: UNITS[r[6]], party: r[7] || "", ref: r[8] || "",
-      note: NOTE[r[9]] || "", age: null, covStart: "", covEnd: "", id: "",
+      note: NOTE[r[9]] || "", src: r[10], age: null, covStart: "", covEnd: "", id: "",
       deprecated: false, desc: "", fresh: "", updated: ""
     });
   });
+  // Per-row source provenance lookup: SRC gives the fixed source-key order and
+  // META.sources carries each source's title and dataset page URL. Record rows
+  // hold only the index into SRC, so a URL never comes from row data.
+  var SRC_INFO = {};
+  META.sources.forEach(function (s) {
+    if (SRC.indexOf(s.key) !== -1) SRC_INFO[s.key] = s;
+  });
+  function sourceInfo(idx) {
+    if (typeof idx !== "number" || idx < 0 || idx >= SRC.length) return null;
+    return SRC_INFO[SRC[idx]] || null;
+  }
   ROWS.forEach(function (r) {
     r.titleKey = r.title.toLowerCase();
     r.agencyKey = r.agency.toLowerCase();
@@ -269,6 +281,14 @@ __PAYLOAD__
     if (r.note) bits.push(r.note);
     body = esc(r.title);
     if (bits.length) body += '<div class="sub2">' + bits.map(esc).join(" · ") + "</div>";
+    // Per-row source provenance: link to the publisher dataset this row came
+    // from. Both the title and the href come from the fixed META.sources entry
+    // addressed by the row's SRC index, never from row data.
+    var src = sourceInfo(r.src);
+    if (src) {
+      body += '<div class="sub2 sgd-src"><a href="' + esc(src.pageUrl) + '" target="_blank" rel="noopener">' +
+        "source: " + esc(src.title) + " ↗</a></div>";
+    }
     return body;
   }
 

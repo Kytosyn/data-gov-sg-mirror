@@ -157,7 +157,8 @@ class RecordTests(unittest.TestCase):
         cat = set(self.payload["CAT"])
         self.assertEqual(len(ag), 150)
         self.assertEqual(len(cat), 22)
-        required = {"kind", "title", "agency", "category", "date", "value", "unit", "party", "ref", "note"}
+        required = {"kind", "title", "agency", "category", "date", "value", "unit", "party", "ref", "note",
+                    "source"}
         for r in self.records:
             self.assertEqual(set(r.keys()), required)
             self.assertIn(r["kind"], ("contract", "tender", "budget"))
@@ -165,6 +166,7 @@ class RecordTests(unittest.TestCase):
             self.assertIn(r["agency"], ag)
             self.assertIn(r["category"], cat)
             self.assertIn(r["unit"], build.UNITS)
+            self.assertIn(r["source"], [s["key"] for s in sources.SOURCES])
             self.assertRegex(r["date"], r"^\d{4}-\d{2}-\d{2}$")
             self.assertTrue(r["value"] is None or (isinstance(r["value"], (int, float))
                                                    and abs(r["value"]) < 1e15))
@@ -253,6 +255,76 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(build.SLA_CATEGORY, "State property")
 
 
+class SourceProvenanceTests(unittest.TestCase):
+    """Per-row source provenance: each record row points at its data.gov.sg dataset."""
+
+    def setUp(self):
+        snap = helpers.snapshot()
+        self.records = snap["records"]
+        self.payload = snap["payload"]
+        self.manifest = snap["manifest"]
+
+    def test_src_is_the_fixed_source_order_matching_meta_sources(self):
+        src = self.payload["SRC"]
+        self.assertEqual(src, [s["key"] for s in sources.SOURCES])
+        self.assertEqual(src, ["gebiz_procurement", "sla_tender_results",
+                               "government_total_expenditure", "government_fiscal_position"])
+        self.assertEqual(len(src), 4)
+        self.assertEqual(len(src), len(self.payload["META"]["sources"]))
+        self.assertEqual([s["key"] for s in self.payload["META"]["sources"]], src)
+        for info, key in zip(self.payload["META"]["sources"], src):
+            self.assertEqual(info["key"], key)
+            self.assertEqual(info["pageUrl"],
+                             "https://data.gov.sg/datasets/%s/view" % info["datasetId"])
+
+    def test_every_record_row_is_11_positions_with_a_valid_source_index(self):
+        for row in self.payload["R"]:
+            self.assertEqual(len(row), 11)
+            self.assertIsInstance(row[10], int)
+            self.assertTrue(0 <= row[10] < len(self.payload["SRC"]))
+
+    def test_rows_per_source_match_the_manifest_records(self):
+        counts = collections.Counter(row[10] for row in self.payload["R"])
+        for idx, key in enumerate(self.payload["SRC"]):
+            self.assertEqual(counts[idx], self.manifest["sources"][key]["records"], key)
+        self.assertEqual(sum(counts.values()), len(self.payload["R"]))
+        self.assertEqual(sum(counts.values()), self.payload["META"]["records"])
+
+    def test_gebiz_award_and_no_award_tender_rows_point_at_gebiz_procurement(self):
+        gebiz = self.payload["SRC"].index("gebiz_procurement")
+        contracts = [r for r in self.payload["R"] if r[0] == 1]
+        self.assertEqual(len(contracts), 17825)
+        self.assertTrue(all(r[10] == gebiz for r in contracts))
+        state_property = self.payload["CAT"].index(build.SLA_CATEGORY)
+        no_award = [r for r in self.payload["R"] if r[0] == 2 and r[3] != state_property]
+        self.assertEqual(len(no_award), 639)
+        self.assertTrue(all(r[10] == gebiz for r in no_award))
+
+    def test_sla_tender_rows_point_at_sla_tender_results(self):
+        sla = self.payload["SRC"].index("sla_tender_results")
+        state_property = self.payload["CAT"].index(build.SLA_CATEGORY)
+        rows = [r for r in self.payload["R"] if r[0] == 2 and r[3] == state_property]
+        self.assertEqual(len(rows), 589)
+        self.assertTrue(all(r[10] == sla for r in rows))
+
+    def test_expenditure_and_fiscal_budget_rows_point_at_their_own_sources(self):
+        exp = self.payload["SRC"].index("government_total_expenditure")
+        fis = self.payload["SRC"].index("government_fiscal_position")
+        budget = [r for r in self.payload["R"] if r[0] == 3]
+        self.assertEqual(len(budget), 1560)
+        expenditure = [r for r in budget if " expenditure, FY" in r[1]]
+        fiscal = [r for r in budget if " expenditure, FY" not in r[1]]
+        self.assertEqual(len(expenditure), 1200)
+        self.assertEqual(len(fiscal), 360)
+        self.assertTrue(all(r[10] == exp for r in expenditure))
+        self.assertTrue(all(r[10] == fis for r in fiscal))
+
+    def test_normalised_records_carry_the_same_source_as_their_payload_row(self):
+        self.assertEqual(len(self.records), len(self.payload["R"]))
+        for rec, row in zip(self.records, self.payload["R"]):
+            self.assertEqual(self.payload["SRC"][row[10]], rec["source"])
+
+
 class SnapshotDiscoveryTests(unittest.TestCase):
     def test_snapshot_dirs_and_latest(self):
         self.assertEqual(build.snapshot_dirs(), [helpers.SNAPSHOT_NAME])
@@ -283,7 +355,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "8d6f077897067fa7bbee5c2eea8aaffbda03485e447841a04a4458556d4a021b")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
@@ -373,12 +445,13 @@ class EmbeddedPageTests(unittest.TestCase):
             self.assertNotIn("\n", row[9])
             self.assertEqual(row[9], row[9].strip())
         for row in r_rows:
-            self.assertEqual(len(row), 10)
+            self.assertEqual(len(row), 11)
             self.assertIn(row[0], (1, 2, 3))
             self.assertTrue(0 <= row[2] < len(self.payload["AG"]))
             self.assertTrue(0 <= row[3] < len(self.payload["CAT"]))
             self.assertTrue(0 <= row[6] < len(self.payload["UNITS"]))
             self.assertTrue(0 <= row[9] < len(self.payload["NOTE"]))
+            self.assertTrue(0 <= row[10] < len(self.payload["SRC"]))
         kinds = collections.Counter(r[0] for r in r_rows)
         self.assertEqual(kinds, {1: 17825, 2: 1228, 3: 1560})
 

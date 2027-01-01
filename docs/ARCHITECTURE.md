@@ -212,6 +212,11 @@ Steps:
    - Fiscal rows: title `"<item>: <category>, <year> (<basis>)"`, date
      `<year>-01-01`, category = source `category`, value = S$ millions ×
      1,000,000.
+   - Every record also carries its `source` key: `normalise_gebiz` →
+     `gebiz_procurement` (both contract awards and the no-award tender rows),
+     `normalise_sla` → `sla_tender_results`, `normalise_expenditure` →
+     `government_total_expenditure`, `normalise_fiscal` →
+     `government_fiscal_position`.
    - Records are sorted by kind order (`contract`, `tender`, `budget`), date,
      reference, title, value.
 3. **Derive the procurement category** with `build.py::CATEGORY_RULES`: the
@@ -220,11 +225,18 @@ Steps:
    aid, not an official taxonomy.
 4. **Encode the compact payload** embedded in the page (`build.encode_payload`):
    `META` (snapshot, licence, counts, source list), `AG` (agencies), `CAT`
-   (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `D` (dataset
-   rows: `id`, `name`, agency index, format index, `updated`, `age`, `covStart`,
-   `covEnd`, `deprecated`, `description`) and `R` (record rows), with
-   agencies/categories/notes/units/kinds stored as indexes into the string
-   tables.
+   (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `SRC` (source
+   keys in the fixed `META.sources` order — `gebiz_procurement`,
+   `sla_tender_results`, `government_total_expenditure`,
+   `government_fiscal_position`), `D` (dataset rows: `id`, `name`, agency index,
+   format index, `updated`, `age`, `covStart`, `covEnd`, `deprecated`,
+   `description`) and `R` (record rows: `kind`, `title`, agency index, category
+   index, `date`, `value`, unit index, `party`, `ref`, note index, `source`
+   index into `SRC` — 11 positions, the first ten unchanged), with
+   agencies/categories/notes/units/kinds/sources stored as indexes into the
+   string tables. A record row therefore carries only an integer source index,
+   never a URL: the explorer resolves the source title and dataset page link
+   from the fixed `META.sources` entry.
 5. **Assemble the stylesheet and render** `templates/explorer.html`:
    - the page's single `<style>` block is the inlined Kytosyn design tokens
      (each `@font-face` `url("./brand/fonts/…")` is replaced by a
@@ -275,7 +287,11 @@ vanilla JavaScript in the page.
   §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
-  `deprecated` badge; record rows show reference · party · note underneath),
+  `deprecated` badge; record rows show reference · party · note underneath,
+  then a per-row provenance line `source: <source title> ↗` linking to
+  `https://data.gov.sg/datasets/<datasetId>/view` for the `META.sources` entry
+  named by the row's `SRC` index — dataset rows have no `source:` line because
+  their title already links to the dataset page),
   collection badge, agency, category (dataset rows render the format as a
   badge), date (dataset rows also show an age badge whose tooltip states the
   update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn, older bad),

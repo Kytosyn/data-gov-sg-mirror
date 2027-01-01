@@ -52,6 +52,17 @@ FAVICON_SVG = (
 KINDS = ["dataset", "contract", "tender", "budget"]
 UNITS = ["SGD", "SGD/month"]
 
+# Per-row source provenance. Every normalised record carries the key of the
+# data.gov.sg dataset it came from, and the payload publishes those keys as the
+# top-level SRC array in the fixed META.sources order:
+#   index 0 gebiz_procurement          (normalise_gebiz)
+#   index 1 sla_tender_results         (normalise_sla)
+#   index 2 government_total_expenditure (normalise_expenditure)
+#   index 3 government_fiscal_position  (normalise_fiscal)
+# A record row (R) stores only the index into SRC at position 10; the explorer
+# resolves the dataset title and page URL from META.sources, never from row
+# data. Positions 0-9 of R are unchanged.
+
 # ---------------------------------------------------------------------------
 # Procurement category classifier.
 #
@@ -232,6 +243,7 @@ def normalise_gebiz(rows: list) -> list:
             "party": (r.get("supplier_name") or "").strip() if awarded else "",
             "ref": (r.get("tender_no") or "").strip(),
             "note": status if awarded else "No award",
+            "source": "gebiz_procurement",
         })
     return out
 
@@ -260,6 +272,7 @@ def normalise_sla(rows: list) -> list:
             "party": bidder,
             "ref": "",
             "note": (r.get("mode_of_allocation") or "").strip(),
+            "source": "sla_tender_results",
         })
     return out
 
@@ -283,6 +296,7 @@ def normalise_expenditure(rows: list) -> list:
             "party": "",
             "ref": "",
             "note": f"FY{fy} {basis}".strip(),
+            "source": "government_total_expenditure",
         })
     return out
 
@@ -306,6 +320,7 @@ def normalise_fiscal(rows: list) -> list:
             "party": "",
             "ref": "",
             "note": f"{year} {basis}".strip(),
+            "source": "government_fiscal_position",
         })
     return out
 
@@ -333,6 +348,10 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
     note_idx = {n: i for i, n in enumerate(notes)}
     kind_idx = {k: i for i, k in enumerate(KINDS)}
     unit_idx = {u: i for i, u in enumerate(UNITS)}
+    # SRC: the source keys in fixed META.sources order (see the comment at the
+    # top of build.py). A record row stores its index into SRC at position 10.
+    src_keys = [s["key"] for s in sources.SOURCES]
+    src_idx = {key: i for i, key in enumerate(src_keys)}
 
     # dataset row: [id, name, agency, format, updated, age, covStart, covEnd, deprecated, description]
     dataset_rows = [
@@ -340,10 +359,12 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
          d["updated"], d["age"], d["covStart"], d["covEnd"], d["deprecated"], d["description"]]
         for d in datasets
     ]
-    # record row: [kind, title, agency, category, date, value, unit, party, ref, note]
+    # record row: [kind, title, agency, category, date, value, unit, party, ref, note, src]
+    # (src = index into SRC; positions 0-9 are unchanged)
     record_rows = [
         [kind_idx[r["kind"]], r["title"], agency_idx[r["agency"]], category_idx[r["category"]],
-         r["date"], r["value"], unit_idx[r["unit"]], r["party"], r["ref"], note_idx[r["note"]]]
+         r["date"], r["value"], unit_idx[r["unit"]], r["party"], r["ref"], note_idx[r["note"]],
+         src_idx[r["source"]]]
         for r in records
     ]
 
@@ -382,6 +403,7 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
         "NOTE": notes,
         "UNITS": UNITS,
         "KINDS": KINDS,
+        "SRC": src_keys,
         "D": dataset_rows,
         "R": record_rows,
     }
@@ -487,7 +509,7 @@ def render_html(snapshot_dir: str) -> str:
 
     block = "\n".join(
         f"const {name} = {js_json(payload[name])};"
-        for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R")
+        for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "SRC", "D", "R")
     )
 
     html = (template

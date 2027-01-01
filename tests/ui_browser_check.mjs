@@ -547,12 +547,14 @@ async function runFull(page, expect, checks, obs) {
     const a = row.querySelector("td.name a");
     const sub = row.querySelector("td.name .sub2");
     const desc = row.querySelector("td.name .sgd-desc");
+    const srcLine = row.querySelector("td.name .sgd-src");
     const catTag = row.querySelector("td.cat .kyt-badge");
     const dateEl = row.querySelector("td.date");
     const ageTip = dateEl ? dateEl.querySelector("[title]") : null;
     return {
       anchor: a ? { href: a.getAttribute("href"), target: a.getAttribute("target"), rel: a.getAttribute("rel"), text: a.textContent } : null,
       sub2: sub ? sub.textContent : "",
+      hasSourceLine: !!srcLine,
       descText: desc ? desc.textContent.trim() : "",
       descTitle: desc ? (desc.getAttribute("title") || "") : "",
       catTag: catTag ? catTag.textContent.trim() : "",
@@ -581,6 +583,47 @@ async function runFull(page, expect, checks, obs) {
     checks.add("freshness badge explains the age in its title",
       datasetRow.ageTitle.startsWith("Updated ") && datasetRow.ageTitle.includes("snapshot"),
       datasetRow.ageTitle);
+    checks.add("dataset row has no source line (its title already links to the dataset page)",
+      datasetRow.hasSourceLine === false && !datasetRow.text.includes("source:"),
+      "hasSourceLine=" + datasetRow.hasSourceLine);
+  }
+
+  // -- per-row source provenance: every record row links to its dataset ------
+  obs.sourceRows = {};
+  for (const item of expect.sourceRows || []) {
+    await setFilters(page, item.filters);
+    const srcState = await page.evaluate(`(() => {
+      const rows = document.querySelectorAll("#rows tr");
+      const row = rows[0];
+      const line = row ? row.querySelector("td.name .sgd-src") : null;
+      const a = line ? line.querySelector("a") : null;
+      return {
+        rowCount: rows.length,
+        hasLine: !!line,
+        lineText: line ? line.textContent.trim() : "",
+        anchorCount: row ? row.querySelectorAll("td.name a").length : 0,
+        href: a ? a.getAttribute("href") : "",
+        target: a ? a.getAttribute("target") : "",
+        rel: a ? a.getAttribute("rel") : "",
+        text: a ? a.textContent.trim() : "",
+      };
+    })()`);
+    obs.sourceRows[item.name] = srcState;
+    const prefix = `source(${item.name}): `;
+    const expectedText = `source: ${item.title} ↗`;
+    checks.equal(prefix + "matched row count", srcState.rowCount, 1);
+    checks.add(prefix + "source line rendered in the row subline",
+      srcState.hasLine && srcState.lineText === expectedText,
+      srcState.lineText || "(no .sgd-src line)");
+    checks.equal(prefix + "source link href", srcState.href, item.pageUrl);
+    checks.add(prefix + "source link href is the right dataset id",
+      srcState.href === `https://data.gov.sg/datasets/${item.datasetId}/view`, srcState.href);
+    checks.add(prefix + "source link text names the source title",
+      srcState.text.includes(item.title) && srcState.text === expectedText, srcState.text);
+    checks.add(prefix + "source link opens in a new tab without an opener",
+      srcState.target === "_blank" && String(srcState.rel).includes("noopener"),
+      srcState.target + "/" + srcState.rel);
+    checks.equal(prefix + "source link is the only link on the record row", srcState.anchorCount, 1);
   }
 
   await setFilters(page, { q: expect.deprecated.id, kind: "dataset" });
@@ -640,6 +683,13 @@ async function runFixture(page, expect, checks, obs) {
     descChildren: document.querySelectorAll("#rows td.name .sgd-desc *").length,
     descTexts: Array.from(document.querySelectorAll("#rows td.name .sgd-desc")).map((el) => el.textContent.trim()),
     statsChildren: document.querySelectorAll("#stats img, #stats svg, #stats u, #stats i, #stats em").length,
+    srcCount: document.querySelectorAll("#rows td.name .sgd-src").length,
+    srcLinks: Array.from(document.querySelectorAll("#rows td.name .sgd-src a")).map((a) => ({
+      href: a.getAttribute("href"), rel: a.getAttribute("rel"), target: a.getAttribute("target"), text: a.textContent,
+    })),
+    srcInjected: document.querySelectorAll(
+      "#rows td.name .sgd-src img, #rows td.name .sgd-src svg, #rows td.name .sgd-src b, #rows td.name .sgd-src i, " +
+      "#rows td.name .sgd-src u, #rows td.name .sgd-src em, #rows td.name .sgd-src script").length,
     title: document.title,
   })`);
   obs.dom = { injected: dom.injected, xss: dom.xss, scripts: dom.scripts, anchors: dom.anchors.length };
@@ -663,6 +713,18 @@ async function runFixture(page, expect, checks, obs) {
   checks.add("valid dataset keeps its link",
     !!evilAnchor && evilAnchor.href === `https://data.gov.sg/datasets/${expect.datasetId}/view` &&
     evilAnchor.target === "_blank" && String(evilAnchor.rel).includes("noopener"), JSON.stringify(evilAnchor));
+
+  // hostile record rows still carry clean, constant source links
+  checks.equal("fixture record rows each carry a source line", dom.srcCount, 5);
+  checks.equal("fixture source links count", dom.srcLinks.length, 5);
+  checks.add("fixture source links point at data.gov.sg dataset pages only",
+    dom.srcLinks.every((a) => /^https:\/\/data\.gov\.sg\/datasets\/d_[0-9a-f]+\/view$/.test(a.href) &&
+      a.target === "_blank" && String(a.rel).includes("noopener") && !/["'<>]/.test(a.href)),
+    JSON.stringify(dom.srcLinks.slice(0, 2)));
+  checks.add("fixture source link text is the fixed source title (no injected markup)",
+    dom.srcLinks.every((a) => /^source: [A-Za-z].*↗$/.test(a.text) && !/</.test(a.text)),
+    JSON.stringify(dom.srcLinks.map((a) => a.text).slice(0, 3)));
+  checks.equal("no elements injected into source lines", dom.srcInjected, 0);
 
   checks.add("agency dropdown has the raw hostile agency as text",
     dom.agencyOptions.includes(expect.hostileAgency), JSON.stringify(dom.agencyOptions));

@@ -245,7 +245,7 @@ def snapshot() -> dict:
 def extract_payload(html: str) -> dict:
     """Parse the ``const NAME = ...;`` payload lines embedded in index.html."""
     out = {}
-    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
+    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "SRC", "D", "R"):
         match = re.search(r"^const %s = (.*);$" % name, html, re.MULTILINE)
         if not match:
             raise AssertionError("payload line for %s not found in HTML" % name)
@@ -455,6 +455,7 @@ def full_ui_expectations() -> dict:
         "initialMatching": initial_matching,
         "queries": queries,
         "freshness": freshness,
+        "sourceRows": source_ui_rows(),
         "dataset": {
             "id": dataset["datasetId"], "name": dataset["name"],
             "covStart": dataset["coverageStart"], "covEnd": dataset["coverageEnd"],
@@ -463,6 +464,48 @@ def full_ui_expectations() -> dict:
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
     }
+
+
+# One representative record row per source for the headless-browser provenance
+# checks: a title that matches exactly one row, so the first rendered row is
+# that record and its `source:` link must name the right data.gov.sg dataset.
+SOURCE_UI_CASES = [
+    ("contract_row", "contract", "gebiz_procurement"),
+    ("gebiz_tender_row", "tender", "gebiz_procurement"),
+    ("sla_tender_row", "tender", "sla_tender_results"),
+    ("expenditure_row", "budget", "government_total_expenditure"),
+    ("fiscal_row", "budget", "government_fiscal_position"),
+]
+
+
+def source_ui_rows() -> list:
+    """Expectation for ``ui_browser_check.mjs full`` per-row source links."""
+    payload = snapshot()["payload"]
+    meta = payload["META"]
+    by_key = {s["key"]: s for s in meta["sources"]}
+    records = snapshot()["records"]
+    out = []
+    for name, kind, source_key in SOURCE_UI_CASES:
+        chosen = None
+        for rec in records:
+            if rec["kind"] != kind or rec["source"] != source_key:
+                continue
+            if expected_filter(q=rec["title"])["total"] == 1:
+                chosen = rec
+                break
+        assert chosen is not None, "no unique-title %s row for %s" % (kind, source_key)
+        info = by_key[source_key]
+        assert expected_filter(q=chosen["title"])["rows"][0]["title"] == chosen["title"]
+        out.append({
+            "name": name,
+            "filters": {"q": chosen["title"]},
+            "sourceKey": source_key,
+            "title": info["title"],
+            "publisher": info["publisher"],
+            "datasetId": info["datasetId"],
+            "pageUrl": info["pageUrl"],
+        })
+    return out
 
 
 # ---------------------------------------------------------------------------

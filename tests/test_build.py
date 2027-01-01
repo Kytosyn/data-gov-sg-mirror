@@ -95,15 +95,19 @@ class NormaliseTests(unittest.TestCase):
         self.assertTrue(awarded["party"].startswith("ALPHA ZETTA"))
         self.assertEqual(awarded["note"], "Awarded to Suppliers")
         self.assertEqual(awarded["category"], "IT & digital")
+        self.assertEqual(awarded["source"], "gebiz_procurement")
 
         self.assertEqual(by_items["kind"], "contract")
         self.assertEqual(by_items["note"], "Awarded by Items")
+        self.assertEqual(by_items["source"], "gebiz_procurement")
 
         self.assertEqual(no_award["kind"], "tender")
         self.assertIsNone(no_award["value"])
         self.assertEqual(no_award["party"], "")  # placeholder supplier dropped
         self.assertEqual(no_award["note"], "No award")
         self.assertEqual(no_award["ref"], "AGC000ETT23000006")
+        # a GeBIZ no-award tender row is still a 1st-source (GeBIZ) record
+        self.assertEqual(no_award["source"], "gebiz_procurement")
 
     def test_sla_rows(self):
         rows = [
@@ -126,6 +130,7 @@ class NormaliseTests(unittest.TestCase):
         self.assertEqual(records[0]["category"], "State property")
         self.assertEqual(records[0]["agency"], "Singapore Land Authority")
         self.assertEqual(records[0]["kind"], "tender")
+        self.assertEqual(records[0]["source"], "sla_tender_results")
 
         self.assertEqual(records[1]["title"], "Site B")
         self.assertEqual(records[1]["date"], "2004-06-13")  # closing_date fallback
@@ -149,6 +154,7 @@ class NormaliseTests(unittest.TestCase):
         self.assertEqual(rec["unit"], "SGD")
         self.assertEqual(rec["agency"], "Ministry of Finance")
         self.assertEqual(rec["note"], "FY2025 Revised")
+        self.assertEqual(rec["source"], "government_total_expenditure")
 
     def test_fiscal_rows(self):
         rows = [{"year_of_balance": "2001", "actual_revised_estimated": "Actual",
@@ -162,6 +168,7 @@ class NormaliseTests(unittest.TestCase):
         self.assertEqual(rec["value"], -2_698_000_000)
         self.assertEqual(rec["note"], "2001 Actual")
         self.assertEqual(rec["category"], "Balance")
+        self.assertEqual(rec["source"], "government_fiscal_position")
 
     def test_non_year_values_leave_dates_blank(self):
         exp = build.normalise_expenditure([{"financial_year": "FY25", "amount_in_millions": "1"}])[0]
@@ -248,9 +255,11 @@ class EncodePayloadTests(unittest.TestCase):
         ]
         records = [
             {"kind": "contract", "title": "C", "agency": "A", "category": "CSV", "date": "2025-01-01",
-             "value": 10, "unit": "SGD", "party": "P", "ref": "R", "note": "N1"},
+             "value": 10, "unit": "SGD", "party": "P", "ref": "R", "note": "N1",
+             "source": "gebiz_procurement"},
             {"kind": "tender", "title": "T", "agency": "B", "category": "PDF", "date": "2024-01-01",
-             "value": None, "unit": "SGD/month", "party": "", "ref": "R2", "note": ""},
+             "value": None, "unit": "SGD/month", "party": "", "ref": "R2", "note": "",
+             "source": "government_fiscal_position"},
         ]
         manifest = {
             "snapshot": "2027-01-01",
@@ -265,6 +274,9 @@ class EncodePayloadTests(unittest.TestCase):
         self.assertEqual(payload["NOTE"], ["", "N1"])
         self.assertEqual(payload["UNITS"], ["SGD", "SGD/month"])
         self.assertEqual(payload["KINDS"], ["dataset", "contract", "tender", "budget"])
+        self.assertEqual(payload["SRC"], [s["key"] for s in sources.SOURCES])
+        self.assertEqual(payload["SRC"], ["gebiz_procurement", "sla_tender_results",
+                                          "government_total_expenditure", "government_fiscal_position"])
         self.assertEqual(meta["snapshot"], "2027-01-01")
         self.assertEqual(meta["datasets"], 2)
         self.assertEqual(meta["records"], 2)
@@ -277,10 +289,11 @@ class EncodePayloadTests(unittest.TestCase):
             ["d_2", "Two", 0, 1, "u", None, "s", "", True, ""],
         ])
         self.assertEqual(payload["R"], [
-            [1, "C", 0, 0, "2025-01-01", 10, 0, "P", "R", 1],
-            [2, "T", 1, 1, "2024-01-01", None, 1, "", "R2", 0],
+            [1, "C", 0, 0, "2025-01-01", 10, 0, "P", "R", 1, 0],
+            [2, "T", 1, 1, "2024-01-01", None, 1, "", "R2", 0, 3],
         ])
         self.assertEqual(len(meta["sources"]), 4)
+        self.assertEqual(len(payload["SRC"]), len(meta["sources"]))
         for info, src in zip(meta["sources"], sources.SOURCES):
             self.assertEqual(info["pageUrl"], "https://data.gov.sg/datasets/%s/view" % src["dataset_id"])
             self.assertEqual(info["records"], 0)
