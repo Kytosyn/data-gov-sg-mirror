@@ -177,6 +177,24 @@ __PAYLOAD__
   FRESH.forEach(function (b) { FRESH_COUNTS[b.key] = 0; });
   ROWS.forEach(function (r) { if (r.fresh) FRESH_COUNTS[r.fresh] += 1; });
 
+  // Duplicate dataset names, computed at load from the embedded dataset rows:
+  // group dataset rows by the dataset title trimmed (exact string,
+  // case-sensitive; a blank title is missing, not a duplicate). A dataset row
+  // whose trimmed title is shared by 2 or more dataset rows is flagged, and
+  // titleCell() renders a "duplicate name" badge next to the title. Definition
+  // and counts: docs/ARCHITECTURE.md "Duplicate-name badge" (54 names / 108
+  // datasets at the 2027-01-01 snapshot, docs/AUDIT.md §B).
+  var NAME_COUNTS = {};
+  ROWS.forEach(function (r) {
+    if (r.kind !== "dataset") return;
+    var name = String(r.title == null ? "" : r.title).trim();
+    if (name) NAME_COUNTS[name] = (NAME_COUNTS[name] || 0) + 1;
+  });
+  ROWS.forEach(function (r) {
+    var name = String(r.title == null ? "" : r.title).trim();
+    r.duplicateName = r.kind === "dataset" && !!name && NAME_COUNTS[name] > 1;
+  });
+
   // Selects (built with textContent; never innerHTML)
   KINDS.forEach(function (k) {
     var o = document.createElement("option");
@@ -260,6 +278,9 @@ __PAYLOAD__
       }
       if (r.deprecated) {
         body += ' <span class="tag k-deprecated kyt-badge kyt-badge--error">deprecated</span>';
+      }
+      if (r.duplicateName) {
+        body += ' <span class="tag k-duplicate kyt-badge kyt-badge--warning">duplicate name</span>';
       }
       return body;
     }
@@ -514,9 +535,11 @@ __PAYLOAD__
     }).join("") || '<tr><td colspan="6" class="empty">No records match these filters.</td></tr>';
 
     var counts = { dataset: 0, contract: 0, tender: 0, budget: 0 };
+    var dupNames = 0;
     var seen = new Set();
     for (var i = 0; i < out.length; i++) {
       counts[out[i].kind] += 1;
+      if (out[i].duplicateName) dupNames += 1;
       seen.add(out[i].agency);
     }
     $("stats").innerHTML =
@@ -526,7 +549,8 @@ __PAYLOAD__
       '<span class="stat"><b>' + counts.tender.toLocaleString() + "</b> tenders</span>" +
       '<span class="stat"><b>' + counts.budget.toLocaleString() + "</b> budget lines</span>" +
       '<span class="stat"><b>' + seen.size.toLocaleString() + "</b> agencies</span>" +
-      '<span class="stat"><b>' + META.records.toLocaleString() + "</b> records in archive</span>";
+      '<span class="stat"><b>' + META.records.toLocaleString() + "</b> records in archive</span>" +
+      '<span class="stat"><b>' + dupNames.toLocaleString() + "</b> duplicate-name datasets</span>";
 
     if (out.length) {
       $("pinfo").textContent = "Showing " + (start + 1).toLocaleString() + "–" +

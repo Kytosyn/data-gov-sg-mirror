@@ -156,6 +156,24 @@ class ArchitectureDocTests(unittest.TestCase):
         self.assertEqual(hay_fields, ["title", "agency", "cat", "party", "ref", "note", "desc"])
         self.assertIn("`title`, `agency`, `category`, `party`, `ref`, `note`, `desc`", self.flat)
 
+    def test_documents_the_duplicate_name_badge(self):
+        """§6.3: the duplicate-name badge, its definition and its counts."""
+        self.assertIn("### 6.3 Duplicate-name badge", self.raw)
+        for phrase in (
+            "grouped by the dataset title **trimmed**, exact string and case-sensitive",
+            '<span class="tag k-duplicate kyt-badge kyt-badge--warning">duplicate name</span>',
+            "`tests/helpers.py::duplicate_name_groups()`",
+            "A blank title is missing metadata, not a duplicate",
+        ):
+            self.assertIn(phrase, self.flat, phrase)
+        match = re.search(r"(\d+) names / (\d+) dataset rows at the (\d{4}-\d{2}-\d{2}) snapshot", self.flat)
+        self.assertIsNotNone(match, "ARCHITECTURE.md does not state the duplicate-name counts")
+        names, rows, date = match.groups()
+        groups = helpers.duplicate_name_groups()
+        self.assertEqual(int(names), len(groups))
+        self.assertEqual(int(rows), sum(len(ids) for ids in groups.values()))
+        self.assertEqual(date, helpers.SNAPSHOT_NAME)
+
     def test_documents_commands_that_exist(self):
         for command in ("python3 refresh.py", "python3 build.py", "python3 build.py --check",
                         "python3 refresh.py --build-only",

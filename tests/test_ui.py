@@ -93,7 +93,8 @@ class HeadlessBrowserTests(unittest.TestCase):
             "hostileFormat": helpers.HOSTILE_FORMAT,
             "datasetId": "d_evil0001",
         }
-        self.assertEqual(expect["total"], 8)
+        self.assertEqual(expect["total"], 9, "4 datasets + 5 records in the hostile fixture")
+        self.assertEqual(expect["hostileName"], helpers.HOSTILE_NAME)  # shared by 2 datasets
         result = self.run_ui("fixture", html_path, expect)
         self.assert_ui_ok(result)
 

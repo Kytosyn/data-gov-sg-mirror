@@ -324,6 +324,7 @@ async function runFull(page, expect, checks, obs) {
   checks.equal("initial budget stat", parseCount(initial.stats[4]), meta.byKind.budget);
   checks.equal("initial agencies seen stat", parseCount(initial.stats[5]), meta.agencies);
   checks.equal("initial records in archive stat", parseCount(initial.stats[6]), meta.records);
+  checks.equal("initial duplicate-name datasets stat", parseCount(initial.stats[7]), expect.duplicateDatasets);
   checks.equal("initial rows rendered", initial.rowCount, Math.min(100, expect.initialMatching));
   const totalPages = Math.max(1, Math.ceil(expect.initialMatching / 100));
   checks.add("initial pager text",
@@ -592,6 +593,44 @@ async function runFull(page, expect, checks, obs) {
   checks.add("deprecated badge rendered", dep.badges.length >= 1 && dep.badges.includes("deprecated"),
     JSON.stringify(dep));
 
+  // -- duplicate dataset names: every row of a duplicate-name group is badged --
+  await setFilters(page, { q: expect.duplicate.q, kind: "dataset" });
+  const dup = await page.evaluate(`(() => {
+    const badges = Array.from(document.querySelectorAll("#rows .tag.k-duplicate"));
+    return {
+      rows: document.querySelectorAll("#rows tr").length,
+      badges: badges.map((el) => el.textContent.trim()),
+      classes: badges.map((el) => el.getAttribute("class")),
+      hrefs: Array.from(document.querySelectorAll("#rows td.name a")).map((a) => a.getAttribute("href") || ""),
+      children: document.querySelectorAll("#rows .tag.k-duplicate *").length,
+      stat: (document.querySelectorAll("#stats .stat")[7] || {}).textContent || "",
+    };
+  })()`);
+  obs.duplicate = dup;
+  checks.equal("duplicate-name search rows", dup.rows, 2);
+  checks.equal("duplicate-name badges on both rows", dup.badges, ["duplicate name", "duplicate name"]);
+  checks.add("duplicate badge is a k-duplicate warning kyt badge",
+    dup.classes.length === 2 && dup.classes.every((c) => /k-duplicate/.test(c) && /kyt-badge--warning/.test(c)),
+    dup.classes.join(" | "));
+  checks.add("duplicate badges sit on both datasets of the group",
+    expect.duplicate.ids.every((id) => dup.hrefs.includes(`https://data.gov.sg/datasets/${id}/view`)),
+    dup.hrefs.join(" | "));
+  checks.equal("duplicate badge is plain text", dup.children, 0);
+  checks.add("duplicate-name datasets stat follows the view", parseCount(dup.stat) === 2, dup.stat);
+
+  await setFilters(page, { q: expect.unique.id, kind: "dataset" });
+  const unique = await page.evaluate(`({
+    rows: document.querySelectorAll("#rows tr").length,
+    badges: document.querySelectorAll("#rows .tag.k-duplicate").length,
+    text: document.getElementById("rows").textContent,
+    stat: (document.querySelectorAll("#stats .stat")[7] || {}).textContent || "",
+  })`);
+  obs.unique = unique;
+  checks.equal("unique-name dataset row", unique.rows, 1);
+  checks.equal("unique name carries no duplicate badge", unique.badges, 0);
+  checks.add("unique-name row still shows its name", unique.text.includes(expect.unique.name), unique.text.slice(0, 120));
+  checks.add("unique-name view reports zero duplicate-name datasets", parseCount(unique.stat) === 0, unique.stat);
+
   // -- search speed: synchronous filter + sort + render latency --------------
   const timingCases = [
     ["all_newest_first", {}],
@@ -637,6 +676,8 @@ async function runFixture(page, expect, checks, obs) {
     catChildren: document.querySelectorAll("#cat option *").length,
     catCellText: Array.from(document.querySelectorAll("#rows td.cat")).map((el) => el.textContent.trim()),
     catCellChildren: document.querySelectorAll("#rows td.cat .kyt-badge *").length,
+    dupBadges: Array.from(document.querySelectorAll("#rows .tag.k-duplicate")).map((el) => el.textContent.trim()),
+    dupBadgeChildren: document.querySelectorAll("#rows .tag.k-duplicate *").length,
     descChildren: document.querySelectorAll("#rows td.name .sgd-desc *").length,
     descTexts: Array.from(document.querySelectorAll("#rows td.name .sgd-desc")).map((el) => el.textContent.trim()),
     statsChildren: document.querySelectorAll("#stats img, #stats svg, #stats u, #stats i, #stats em").length,
@@ -654,6 +695,8 @@ async function runFixture(page, expect, checks, obs) {
     dom.descTexts.join(" | ").slice(0, 200));
   checks.equal("no elements inside description lines", dom.descChildren, 0);
   checks.equal("no elements inside format tags", dom.catCellChildren, 0);
+  checks.equal("fixture duplicate-name badges on both rows", dom.dupBadges, ["duplicate name", "duplicate name"]);
+  checks.equal("fixture duplicate badge is plain text", dom.dupBadgeChildren, 0);
   checks.add("hostile dataset format tag rendered as text",
     dom.catCellText.includes(expect.hostileFormat), JSON.stringify(dom.catCellText));
   checks.add("hostile id dataset has no link",

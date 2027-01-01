@@ -275,7 +275,9 @@ vanilla JavaScript in the page.
   §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
-  `deprecated` badge; record rows show reference · party · note underneath),
+  `deprecated` badge plus a `duplicate name` badge when the dataset's trimmed
+  name is shared with another dataset — see §6.3; record rows show
+  reference · party · note underneath),
   collection badge, agency, category (dataset rows render the format as a
   badge), date (dataset rows also show an age badge whose tooltip states the
   update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn, older bad),
@@ -285,8 +287,8 @@ vanilla JavaScript in the page.
   repeat those counts, and every dataset row's age badge explains itself on
   hover/focus.
 - **Stat tiles**: matching count, per-collection counts, agencies seen, total
-  records in the archive (`role="status"`, `aria-live="polite"`,
-  `aria-atomic="true"`).
+  records in the archive and duplicate-name datasets in the current view
+  (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`).
 - **Keyboard**: every control is labelled and reachable, focus is visible, and
   `/` focuses the search box when focus is not already inside a control.
 - **Not in the explorer yet**: snapshot diff / change history (backlog).
@@ -324,8 +326,9 @@ vanilla JavaScript in the page.
 - **Escaping**: option lists are built with `textContent`; the format tag picks
   its badge modifier from a fixed `FMT_BADGE` lookup and renders the text with
   `esc()`; titles, agencies, categories, dates, coverage, descriptions, party,
-  reference and note are escaped; `build.py` escapes the page title, subtitle,
-  source list and snapshot date too.
+  reference and note are escaped; the `deprecated` and `duplicate name` badges
+  (§6.3) are fixed markup with fixed labels; `build.py` escapes the page title,
+  subtitle, source list and snapshot date too.
 
 ### 6.2 Shareable links: the URL hash contract
 
@@ -358,6 +361,37 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   pushState, validation, docs) and the `hash` mode of
   `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
   URLs, Next, reload on page 2, Back/Forward, clamping).
+
+### 6.3 Duplicate-name badge
+
+data.gov.sg publishes some dataset names twice — two distinct dataset ids
+carrying the same name. The explorer makes that visible on the row instead of
+leaving it as an audit note:
+
+- **Definition**: dataset rows (`kind === "dataset"`) are grouped by the dataset
+  title **trimmed**, exact string and case-sensitive; nothing else is
+  normalised (no case folding, no punctuation or whitespace collapsing — at this
+  snapshot folding case would report 65 groups instead of 54). A
+  group of 2 or more dataset rows is a duplicate name, and **every** row in the
+  group is flagged. A blank title is missing metadata, not a duplicate, so it
+  is never grouped. `tests/helpers.py::duplicate_name_groups()` implements the
+  same definition in Python.
+- **Computation**: at load, in `templates/explorer.html` (`NAME_COUNTS`), from
+  the embedded dataset rows. The payload, the data pipeline and `build.py` are
+  unchanged; record rows (contracts, tenders, budgets) never carry the badge.
+- **Rendering**: in the dataset branch of `titleCell()`, after the `deprecated`
+  badge: `<span class="tag k-duplicate kyt-badge kyt-badge--warning">duplicate name</span>`.
+  Fixed markup with a fixed label — no dataset text reaches a class attribute,
+  and the title itself stays escaped.
+- **Stat tile**: the last `#stats` tile counts the duplicate-name datasets in
+  the current view (108 of 5,628 with no filter active; 0 for a contract-only
+  view).
+- **Counts**: 54 names / 108 dataset rows at the 2027-01-01 snapshot, 2
+  datasets per name (`docs/AUDIT.md` §B). Pinned by
+  `tests/test_duplicate_names.py`, and by the `full` and `fixture` modes of
+  `tests/ui_browser_check.mjs` in real Chromium.
+- **No filter control**: the badge is informational; there is no "duplicates
+  only" filter — searching the shared name finds both rows.
 
 ---
 
