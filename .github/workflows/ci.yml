@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: pytest + build check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pytest
+        run: python -m pip install --upgrade "pytest>=8"
+
+      - name: Check index.html is up to date
+        run: python build.py --check
+
+      - name: Run tests
+        # -rs lists every skip reason in the summary. The headless-browser
+        # tests (tests/test_ui.py, tests/test_deploy.py) skip on a runner
+        # without Node or Chromium and say why; the rest is pure stdlib.
+        run: python -m pytest -q -rs

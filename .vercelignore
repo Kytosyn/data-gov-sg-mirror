@@ -4,7 +4,9 @@
 # in Git only.
 .git
 .gitignore
+.github/
 .vercel
+.pytest_cache/
 docs/
 tests/
 templates/
