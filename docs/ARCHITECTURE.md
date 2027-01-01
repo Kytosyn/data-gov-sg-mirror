@@ -452,5 +452,29 @@ suite is `python3 -m unittest discover -s tests -t .`.
 - Values are not comparable across collections: contract awards are totals,
   SLA figures are monthly rent (`SGD/month`), budget lines are S$ millions
   scaled to SGD, and fiscal balance lines can be negative.
+- **Exact duplicate records (6 keys, 12 rows).** Six record keys
+  `(kind, ref, party, date, value, title)` appear twice in the committed
+  snapshot and the rows are kept as published, not deduplicated: two SLA tender
+  awards whose source rows are identical
+  (`5 Pasir Panjang Road Singapore 118494 — Student Hostel, White Collar
+  Workers' Hostel`, bidder The Bamboo Group IV Pte Ltd, 2016-11-11, 142000; and
+  `100 Ulu Pandan Road Singapore 596471 — Student's Hostel`, Garden City
+  Management Pte Ltd, 2016-11-17, 179100 — the SLA CSV has no row id to tell
+  the two rows apart), and four Government Total Expenditure rows for
+  `Digital Development and Information: Operating expenditure`, FY1997–FY2000,
+  where two sectors both carry value 0 and the title omits the sector.
+  `tests/test_data_quality.py` allowlists exactly these six keys with their
+  reasons, so any *new* exact duplicate fails the suite.
+- **Supplier names are raw publisher strings.** 6,151 distinct strings are
+  pinned exactly (no empty names, no whitespace edges) and are not merged: a
+  case- and legal-suffix-tolerant grouping finds 15 canonical groups covering
+  107 rows when `LLC` is kept as part of the name (16 groups / 118 rows if
+  `LLC` counts as a legal suffix), e.g. `LEE & LEE` (35 rows) vs `LEE & LEE
+  LLP` (4), `TENARCHITECTS` vs `TENARCHITECTS PTE. LTD.`. Supplier rankings
+  therefore count each spelling separately; merging them is a backlog
+  decision, not a build behaviour.
+- The snapshot's exact figures (counts, units, money totals, date and duplicate
+  invariants) are asserted in [`tests/test_data_quality.py`](../tests/test_data_quality.py);
+  a deliberate refresh updates that file together with the README figures.
 - See [`AUDIT.md`](AUDIT.md) for the data-quality evidence and
   [`ROADMAP.md`](ROADMAP.md) for what is planned.

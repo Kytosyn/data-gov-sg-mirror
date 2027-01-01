@@ -242,6 +242,22 @@ def snapshot() -> dict:
     return _CACHE
 
 
+_SOURCE_ROWS: dict = {}
+
+
+def snapshot_source_rows(key: str) -> list:
+    """Raw CSV rows of one source from the committed snapshot (cached).
+
+    ``key`` is a ``sources.SOURCES`` key (``gebiz_procurement``,
+    ``sla_tender_results``, ``government_total_expenditure``,
+    ``government_fiscal_position``). The rows keep the publisher's column
+    names, so tests can assert things about the archive input itself.
+    """
+    if key not in _SOURCE_ROWS:
+        _SOURCE_ROWS[key] = build._read_csv(SNAPSHOT_DIR, key)
+    return _SOURCE_ROWS[key]
+
+
 def extract_payload(html: str) -> dict:
     """Parse the ``const NAME = ...;`` payload lines embedded in index.html."""
     out = {}
