@@ -176,6 +176,11 @@ does, in order:
 and only runs step 4. Any transport or decode error is retried with exponential
 backoff; if every attempt fails the script exits non-zero and writes nothing.
 
+`python3 refresh.py --check-drift` (and `--check-drift --json`) is the
+read-only pre-flight that runs before a refresh: one request to catalogue
+listing page 1, compared with the latest snapshot's `manifest.json` — see §7
+and [`REFRESH.md`](REFRESH.md). It writes nothing and downloads nothing.
+
 ---
 
 ## 5. The build pipeline (`build.py`)
@@ -200,7 +205,12 @@ Steps:
    - GeBIZ rows: `award_date` is `d/m/yyyy` (day first) → ISO date;
      `tender_detail_status == "Awarded to No Suppliers"` becomes a **tender**
      with no value and note `No award`, every other row a **contract** with the
-     awarded amount (SGD) and supplier; `category` is the keyword classifier.
+     awarded amount (SGD) and supplier; `category` is the keyword classifier;
+     **`agency` and `party` (supplier) are trimmed** (leading/trailing
+     whitespace, including the trailing TAB on 40
+     `"Anglo-Chinese School (Independent)\t"` rows, is dropped so no option
+     label carries invisible whitespace), and `parent` is the derived parent
+     agency (next step).
    - SLA rows: award date in any of the three published shapes — `m/d/yyyy`
      (month first), `d m yyyy`, `d m yy` — falling back to `closing_date`, then
      `year-01-01`; value is the **monthly** rent (`SGD/month`) when numeric, else
@@ -218,14 +228,30 @@ Steps:
    first keyword group that matches the tender description (case-insensitive,
    whole words), else `Others`. This is a deterministic business-development
    aid, not an official taxonomy.
-4. **Encode the compact payload** embedded in the page (`build.encode_payload`):
-   `META` (snapshot, licence, counts, source list), `AG` (agencies), `CAT`
-   (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `D` (dataset
-   rows: `id`, `name`, agency index, format index, `updated`, `age`, `covStart`,
-   `covEnd`, `deprecated`, `description`) and `R` (record rows), with
-   agencies/categories/notes/units/kinds stored as indexes into the string
-   tables.
-5. **Assemble the stylesheet and render** `templates/explorer.html`:
+4. **Derive the parent agency** of every GeBIZ procurement row (18,464 rows)
+   with `build.py::parent_agency()`: the documented `AGENCY_PARENT_MAP` table
+   maps the 35 sub-unit strings of this snapshot (`Ministry of Finance - Vital`,
+   `Ministry of Finance-Ministry Headquarter`, `Judiciary-State Courts`, the
+   nine `Prime Minister's Office-…` strings, …) to their parent agency; the
+   `<Parent> - <Sub-unit>` / `<Parent>-<Sub-unit>` rule resolves any other
+   string whose head is one of the canonical `PARENT_AGENCIES`; every other
+   string stands alone (`Attorney-General's Chambers`, `ISEAS - Yusof Ishak
+   Institute`, `Anglo-Chinese School (Independent)`). The 113 distinct GeBIZ
+   agency strings therefore roll up to **90 parent agencies** (35 strings /
+   3,049 rows roll up; 78 stand alone). The raw `agency` string is never
+   rewritten — it stays verbatim (trimmed) in the row and in `AG`, and the
+   catalogue's 74 `managedByAgencyName` values are untouched. Catalogue
+   datasets, SLA tenders and MOF budget lines carry `parent = ""`.
+5. **Encode the compact payload** embedded in the page (`build.encode_payload`):
+   `META` (snapshot, licence, counts, source list), `AG` (agencies), `PARENTS`
+   (parent agencies), `CAT` (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`),
+   `KINDS`, `D` (dataset rows: `id`, `name`, agency index, format index,
+   `updated`, `age`, `covStart`, `covEnd`, `deprecated`, `description`) and `R`
+   (record rows: kind index, title, agency index, category index, date, value,
+   unit index, party, ref, note index, **parent index** into `PARENTS`, `-1`
+   when the row has no parent), with agencies/parents/categories/notes/units/
+   kinds stored as indexes into the string tables.
+6. **Assemble the stylesheet and render** `templates/explorer.html`:
    - the page's single `<style>` block is the inlined Kytosyn design tokens
      (each `@font-face` `url("./brand/fonts/…")` is replaced by a
      `data:font/woff2;base64,…` URI read from `templates/kytosyn/fonts/`), then
@@ -259,10 +285,13 @@ vanilla JavaScript in the page.
 - **Filters**: collection `kind` (`dataset`, `contract`, `tender`, `budget`),
   dataset freshness `fresh` (`fresh` ≤ 30 days, `recent` 31–90, `aging` 91–365,
   `old` 1–2 years, `stale` > 2 years; records have no age and drop out when a
-  bucket is selected), `agency`, `cat` (category — formats for dataset rows,
-  classifier/sector for record rows), tender award status `award`, date range
-  `dfrom` / `dto` (ISO date comparison), and SGD value range `vmin` / `vmax`
-  (numeric rows only; blanks are excluded when a value filter is active).
+  bucket is selected), `agency`, `parent` (parent agency — the GeBIZ sub-units
+  rolled up to their ministry by `build.py::parent_agency()`; datasets, SLA
+  tenders and budget lines have no parent and drop out while a parent filter is
+  active), `cat` (category — formats for dataset rows, classifier/sector for
+  record rows), tender award status `award`, date range `dfrom` / `dto` (ISO
+  date comparison), and SGD value range `vmin` / `vmax` (numeric rows only;
+  blanks are excluded when a value filter is active).
 - **Tender award filter** (`award`, keyed on the row's `note`): any award
   status (default, no filter), `awarded` — drop rows with `kind === "tender"`
   and `note === "No award"`, or `noaward` — keep only those rows. Contract,
@@ -283,16 +312,17 @@ vanilla JavaScript in the page.
   Z · page N of M" line; no row cutoff.
 - **Shareable links**: the view (filters, sort, page) is mirrored into
   `location.hash` as URL-encoded `key=value` pairs joined with `&`, in the
-  order `q`, `kind`, `agency`, `cat`, `fresh`, `award`, `dfrom`, `dto`, `vmin`,
+  order `q`, `kind`, `agency`, `parent`, `cat`, `fresh`, `award`, `dfrom`, `dto`, `vmin`,
   `vmax`, `sort`, `page` — so a filtered view can be copied, shared and
   reloaded (see §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
   `deprecated` badge; record rows show reference · party · note underneath),
-  collection badge, agency, category (dataset rows render the format as a
-  badge), date (dataset rows also show an age badge whose tooltip states the
-  update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn, older bad),
-  value (S$ B / M / whole, `/mo` for SLA, `−` for blanks).
+  collection badge, agency (a rolled-up GeBIZ row shows its parent agency with
+  the raw published string in the subline), category (dataset rows render the
+  format as a badge), date (dataset rows also show an age badge whose tooltip
+  states the update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn,
+  older bad), value (S$ B / M / whole, `/mo` for SLA, `−` for blanks).
 - **Freshness indicators**: the header freshness strip shows a badge per age
   bucket with its dataset count (`#freshness`), the freshness filter options
   repeat those counts, and every dataset row's age badge explains itself on
@@ -346,9 +376,11 @@ The view lives in `location.hash` so a business-development user can send a
 colleague "LTA contract awards, value high→low, 2025 only" as one URL.
 
 - **Encoding**: URL-encoded `key=value` pairs joined with `&`, emitted in this
-  order: `q`, `kind`, `agency`, `cat`, `fresh`, `award`, `dfrom`, `dto`, `vmin`,
-  `vmax`, `sort`, `page`. Values are `encodeURIComponent`-encoded, so an agency
-  with spaces becomes `agency=Land%20Transport%20Authority`.
+  order: `q`, `kind`, `agency`, `parent`, `cat`, `fresh`, `award`, `dfrom`, `dto`,
+  `vmin`, `vmax`, `sort`, `page`. Values are `encodeURIComponent`-encoded, so
+  an agency with spaces becomes `agency=Land%20Transport%20Authority` and a
+  parent agency becomes `parent=Ministry%20of%20Finance` (771 rows: all four
+  Ministry of Finance sub-unit strings).
 - **Omission**: empty values, the default sort (`sort=date-desc`) and page 0
   (`page=0`) are left out, so the default view has no hash at all and the bare
   URL stays clean. Clearing every filter returns to the bare URL.
@@ -360,7 +392,7 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   the form controls are set, the filtered list is rebuilt and the page
   restored; the page number has no effect on the result set.
 - **Validation**: unknown keys are ignored; an unknown `sort` falls back to
-  `date-desc`; `kind`, `agency`, `cat`, `fresh` and `award` must be in the
+  `date-desc`; `kind`, `agency`, `parent`, `cat`, `fresh` and `award` must be in the
   page's own vocabulary (otherwise ignored); `dfrom` / `dto` must match
   `YYYY-MM-DD`; non-numeric or negative `vmin`, `vmax` and `page` are treated
   as unset and never produce `NaN`; a `page` past the last page clamps to the
@@ -380,13 +412,25 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
 
 ## 7. Refresh cadence and operations
 
-- **Cadence: manual today.** There is no scheduler: a snapshot is taken when
-  `python3 refresh.py` is run (default date = today, Asia/Singapore). The
-  backlog item is a scheduled refresh plus a snapshot diff; until then the
-  snapshot date is always stated next to every figure.
+- **Recommended cadence: weekly, monthly minimum.** There is no scheduler yet
+  (backlog: a scheduled refresh), so a cycle is the manual runbook in
+  [`REFRESH.md`](REFRESH.md): drift pre-flight → new dated snapshot → build →
+  checks → PR. The snapshot date is the SGT date of the run (Asia/Singapore,
+  or `--date`), and every snapshot is stated next to every figure.
 - **Snapshots are kept.** Each run writes a new `data/<date>/` directory; old
-  snapshots are never overwritten by a later date and are all committed. The
+  snapshots are never rewritten by a later date and are all committed. The
   explorer is always built from the latest one.
+- **Drift pre-flight**: `python3 refresh.py --check-drift` is read-only and
+  costs one request — catalogue listing page 1 only, reading `data.pages` and
+  `data.totalRowCount` and comparing them with the latest snapshot's
+  `manifest.json` (`catalogue.pages` / `catalogue.records`). It prints one line
+  with both sides and exits 0 when they agree, 1 on drift (the line adds the
+  delta, e.g. `DRIFT: pages +2, datasets +12`), 2 when the fetch fails or the
+  snapshot / `manifest.json` is missing; `--json` prints the comparison as
+  JSON. It never fetches pages 2..N, never downloads a CSV and writes nothing
+  under `data/` or `index.html`. Run it first in every cycle: `0` means the
+  counts are unchanged (keep refreshing on the cadence — counts can agree
+  while dataset contents change), `1` means run `python3 refresh.py`.
 - **Rebuild without network**: `python3 refresh.py --build-only` (or
   `python3 build.py`), then `python3 build.py --check` to confirm
   `index.html` matches the snapshot.
@@ -394,7 +438,8 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   `data/<date>/` and `index.html`, push; the Vercel Git integration deploys the
   new snapshot (see §9).
 - **Verify before pushing**: `python3 -m unittest discover -s tests -t .`,
-  `python3 verify_deploy.py --local` and `python3 sync_design.py --check`.
+  `python3 build.py --check`, `python3 verify_deploy.py --local` and
+  `python3 sync_design.py --check`.
 - **Design-system refresh**: `python3 sync_design.py` copies the shared tokens,
   components and WOFF2 subset into `templates/kytosyn/` and rewrites
   `MANIFEST.json`; `python3 sync_design.py --check` proves the copies have not
@@ -433,9 +478,10 @@ paid add-ons):
   checks against the live site. Checks: HTTP 200, served page byte-identical to
   the repo `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
-  sha256 and record count, plus the 180-assertion headless-Chromium UI check
-  over HTTP (controls and labels, ARIA live region, theme emulation, embedded
-  fonts, description search, freshness filter, escaping and search latency).
+  sha256 and record count, plus the 193-assertion headless-Chromium UI check
+  over HTTP (controls and labels, parent-agency roll-up, ARIA live region,
+  theme emulation, embedded fonts, description search, freshness filter,
+  escaping and search latency).
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
   Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
   to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on
@@ -460,8 +506,12 @@ suite is `python3 -m unittest discover -s tests -t .`.
   file so it works offline; there is no data endpoint or lazy loading.
 - Descriptions are whitespace-normalised in the embedded view; the verbatim
   text is in `catalogue.json`.
-- No snapshot diff or change history yet (backlog); two snapshots can be
-  compared with `diff` on `data/<date>/catalogue.json` by hand.
+- No scheduler yet: a refresh happens when the [`REFRESH.md`](REFRESH.md)
+  runbook is run (weekly recommended, monthly minimum). The drift pre-flight
+  compares catalogue counts only, so dataset edits that keep `pages` and
+  `totalRowCount` equal are caught by refreshing on the cadence, not by the
+  pre-flight. No snapshot diff or change history tool yet (backlog); two
+  snapshots can be compared with `diff` on `data/<date>/catalogue.json` by hand.
 - Procurement categories are a keyword heuristic, not the publisher's taxonomy.
 - Coverage dates are missing for much of the catalogue (see the README data
   quality findings); where a source leaves a date missing or unparseable the

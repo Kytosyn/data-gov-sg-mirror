@@ -5,6 +5,10 @@
     python3 refresh.py --date DATE     fetch into data/DATE (YYYY-MM-DD)
     python3 refresh.py --build-only    no network: rebuild from the latest snapshot
     python3 refresh.py --date DATE --build-only
+    python3 refresh.py --check-drift   read-only pre-flight: one listing request,
+                                       compare upstream catalogue counts with the
+                                       latest snapshot (0 no drift, 1 drift, 2 unavailable)
+    python3 refresh.py --check-drift --json
 
 What it fetches (public data.gov.sg API, no key, Singapore Open Data Licence):
   * the full dataset catalogue, all listing pages -> data/<date>/catalogue.json
@@ -218,11 +222,120 @@ def build_from(snapshot_dir: str) -> int:
     return len(html)
 
 
+DRIFT_EXIT_OK = 0
+DRIFT_EXIT_CHANGED = 1
+DRIFT_EXIT_UNAVAILABLE = 2
+
+
+def check_drift(snapshot_dir: str | None = None, as_json: bool = False) -> int:
+    """Read-only pre-flight: has the upstream catalogue drifted since the snapshot?
+
+    Costs exactly one request: catalogue listing page 1 is read for
+    ``data.pages`` and ``data.totalRowCount`` and compared with the latest
+    snapshot's ``manifest.json`` (``catalogue.pages`` / ``catalogue.records``).
+    Pages 2..N are never fetched, no CSV is downloaded and nothing is written
+    under ``data/`` or to ``index.html``.
+
+    Exit codes: 0 no drift, 1 drift (``pages`` or ``totalRowCount`` differ),
+    2 the snapshot/manifest is missing or the fetch failed.
+    """
+    report = {
+        "ok": False,
+        "drift": None,
+        "exitCode": DRIFT_EXIT_UNAVAILABLE,
+        "upstream": None,
+        "snapshot": None,
+        "delta": None,
+        "error": None,
+    }
+
+    def fail(message: str) -> int:
+        report["error"] = message
+        report["exitCode"] = DRIFT_EXIT_UNAVAILABLE
+        if as_json:
+            print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        else:
+            print(f"drift: error: {message}")
+        return DRIFT_EXIT_UNAVAILABLE
+
+    # The snapshot is checked first: a missing archive is reported without
+    # spending the request.
+    try:
+        if snapshot_dir is None:
+            snapshot_dir = build.latest_snapshot(DATA_DIR)
+    except SystemExit as exc:
+        return fail(str(exc))
+    manifest_path = os.path.join(snapshot_dir, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return fail(f"manifest not found: {manifest_path}")
+    try:
+        with open(manifest_path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        catalogue = manifest["catalogue"]
+        snap_date = manifest.get("snapshot") or os.path.basename(os.path.normpath(snapshot_dir))
+        snap_pages = int(catalogue["pages"])
+        snap_records = int(catalogue["records"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return fail(f"cannot read {manifest_path}: {exc}")
+
+    # One request only: the catalogue listing's first page reports the totals.
+    url = sources.CATALOGUE_PAGE_URL.format(page=1)
+    try:
+        payload = _get_json(url)
+    except (SystemExit, Exception) as exc:  # _get_json raises SystemExit after its retries
+        return fail(f"fetch failed for {url}: {exc}")
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, dict) or data.get("pages") is None or data.get("totalRowCount") is None:
+        return fail(f"catalogue listing page 1 did not report data.pages and data.totalRowCount: {url}")
+    try:
+        up_pages = int(data["pages"])
+        up_records = int(data["totalRowCount"])
+    except (TypeError, ValueError) as exc:
+        return fail(f"catalogue listing page 1 returned non-numeric counts: {exc}")
+
+    delta_pages = up_pages - snap_pages
+    delta_records = up_records - snap_records
+    drift = delta_pages != 0 or delta_records != 0
+    report.update({
+        "ok": True,
+        "drift": drift,
+        "exitCode": DRIFT_EXIT_CHANGED if drift else DRIFT_EXIT_OK,
+        "upstream": {"pages": up_pages, "records": up_records},
+        "snapshot": {"date": snap_date, "pages": snap_pages, "records": snap_records},
+        "delta": {"pages": delta_pages, "records": delta_records},
+    })
+
+    if as_json:
+        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        return report["exitCode"]
+
+    line = (f"drift: upstream {up_pages:,} pages / {up_records:,} datasets; "
+            f"snapshot {snap_date} has {snap_pages:,} / {snap_records:,}")
+    if drift:
+        print(f"{line} — DRIFT: pages {delta_pages:+d}, datasets {delta_records:+d}")
+    else:
+        print(f"{line} — no drift")
+    return report["exitCode"]
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--date", help="snapshot date YYYY-MM-DD (default: today, Asia/Singapore)")
     parser.add_argument("--build-only", action="store_true", help="skip fetching; rebuild index.html only")
+    parser.add_argument("--check-drift", action="store_true",
+                        help="read-only pre-flight: compare upstream catalogue counts with the latest "
+                             "snapshot (one request; exit 0 no drift, 1 drift, 2 unavailable)")
+    parser.add_argument("--json", action="store_true",
+                        help="with --check-drift: print the comparison as JSON")
     args = parser.parse_args(argv)
+
+    if args.json and not args.check_drift:
+        parser.error("--json requires --check-drift")
+    if args.check_drift:
+        if args.date or args.build_only:
+            parser.error("--check-drift compares the latest snapshot; "
+                         "do not combine it with --date or --build-only")
+        return check_drift(as_json=args.json)
 
     if args.build_only:
         snapshot_dir = (os.path.join(DATA_DIR, args.date) if args.date else build.latest_snapshot())

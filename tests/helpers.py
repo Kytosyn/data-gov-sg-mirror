@@ -245,7 +245,7 @@ def snapshot() -> dict:
 def extract_payload(html: str) -> dict:
     """Parse the ``const NAME = ...;`` payload lines embedded in index.html."""
     out = {}
-    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
+    for name in ("META", "AG", "PARENTS", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
         match = re.search(r"^const %s = (.*);$" % name, html, re.MULTILINE)
         if not match:
             raise AssertionError("payload line for %s not found in HTML" % name)
@@ -282,13 +282,14 @@ def view_rows() -> list:
             "kind": "dataset", "title": d["name"], "agency": d["agency"], "cat": d["category"],
             "date": (d["updated"] or "")[:10], "value": None, "unit": "", "party": "",
             "ref": d["id"], "note": "", "desc": d["description"], "age": d["age"],
-            "fresh": fresh_bucket(d["age"]),
+            "fresh": fresh_bucket(d["age"]), "parent": "",
         })
     for r in snap["records"]:
         rows.append({
             "kind": r["kind"], "title": r["title"], "agency": r["agency"], "cat": r["category"],
             "date": r["date"], "value": r["value"], "unit": r["unit"], "party": r["party"],
             "ref": r["ref"], "note": r["note"], "desc": "", "age": None, "fresh": "",
+            "parent": r.get("parent", ""),
         })
     for row in rows:
         row["hay"] = " ".join([
@@ -298,8 +299,9 @@ def view_rows() -> list:
 
 
 def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = "",
-                    fresh: str = "", award: str = "", dfrom: str = "", dto: str = "",
-                    vmin: str = "", vmax: str = "") -> dict:
+                    fresh: str = "", dfrom: str = "", dto: str = "",
+                    vmin: str = "", vmax: str = "", parent: str = "",
+                    award: str = "") -> dict:
     """Counts the explorer should show for these filter values (no sorting)."""
     terms = [t for t in (q or "").lower().split() if t]
     vmin_f = float(vmin) if vmin not in ("", None) else None
@@ -311,6 +313,8 @@ def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = ""
         if fresh and r["fresh"] != fresh:
             continue
         if agency and r["agency"] != agency:
+            continue
+        if parent and r["parent"] != parent:
             continue
         if cat and r["cat"] != cat:
             continue
@@ -380,6 +384,10 @@ UI_QUERIES = [
     ("kind_budget", {"kind": "budget"}),
     ("agency_contracts", {"kind": "contract", "agency": "Land Transport Authority"}),
     ("agency_datasets", {"kind": "dataset", "agency": "Singapore Department of Statistics"}),
+    # Parent agency roll-up: the Ministry of Finance parent covers all four MoF
+    # sub-unit strings (771 GeBIZ procurement rows); no other row has that parent.
+    ("parent_ministry_of_finance", {"parent": "Ministry of Finance"}),
+    ("parent_home_affairs", {"parent": "Ministry of Home Affairs"}),
     ("state_property_asc", {"cat": "State property", "sort": "value-asc"}),
     ("state_property_desc", {"cat": "State property", "sort": "value-desc"}),
     ("contracts_2026", {"kind": "contract", "dfrom": "2026-01-01"}),
@@ -441,6 +449,17 @@ def full_ui_expectations() -> dict:
     assert by_name["fresh_fresh"]["total"] == 449
     assert by_name["fresh_stale_datasets"]["total"] == 1349
     assert by_name["empty"]["total"] == 0
+    # Parent agency roll-up pins: MoF = 771 rows over 4 raw agency strings,
+    # MHA = 706 rows over 2 raw strings; the whole roll-up covers 18,464 rows.
+    assert by_name["parent_ministry_of_finance"]["total"] == 771
+    assert by_name["parent_ministry_of_finance"]["agencies"] == 4
+    assert by_name["parent_ministry_of_finance"]["byKind"]["dataset"] == 0
+    assert by_name["parent_ministry_of_finance"]["byKind"]["budget"] == 0
+    assert by_name["parent_home_affairs"]["total"] == 706
+    assert by_name["parent_home_affairs"]["agencies"] == 2
+    parented = sum(1 for r in view_rows() if r["parent"])
+    assert parented == 18464
+    assert payload["META"]["parents"] == len(payload["PARENTS"]) == 90
 
     freshness = {key: expected_filter(fresh=key)["total"]
                  for key in ("fresh", "recent", "aging", "old", "stale")}
@@ -458,6 +477,7 @@ def full_ui_expectations() -> dict:
     return {
         "meta": meta,
         "agencies": payload["AG"],
+        "parents": payload["PARENTS"],
         "categories": payload["CAT"],
         "initialMatching": initial_matching,
         "queries": queries,
@@ -476,11 +496,11 @@ def full_ui_expectations() -> dict:
 # Shareable deep links (URL hash): expectation object for the "hash" UI mode
 #
 # The view is encoded in location.hash as URL-encoded key=value pairs:
-#   q, kind, agency, cat, fresh, award, dfrom, dto, vmin, vmax, sort, page
+#   q, kind, agency, parent, cat, fresh, award, dfrom, dto, vmin, vmax, sort, page
 # Empty and default values are omitted (empty q/kind/award, sort=date-desc, page=0).
 # ---------------------------------------------------------------------------
 
-HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
+HASH_KEYS = ["q", "kind", "agency", "parent", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
 HASH_DEFAULT_SORT = "date-desc"
 
 
@@ -520,10 +540,15 @@ def hash_ui_expectations() -> dict:
     stale = expected_filter(kind="dataset", fresh="stale")
     cat = "Construction & works"
     cat_contracts = expected_filter(kind="contract", cat=cat)
+    parent = "Ministry of Finance"
+    parent_rows = expected_filter(parent=parent)
+    parent_first = sorted(parent_rows["rows"], key=lambda r: r["date"], reverse=True)[0]
     assert vrange["total"] == 142, vrange["total"]
     assert drange["total"] == 3830, drange["total"]
     assert stale["total"] == 1349, stale["total"]
     assert cat_contracts["total"] == 2939, cat_contracts["total"]
+    assert parent_rows["total"] == 771, parent_rows["total"]
+    assert parent_first["parent"] == parent and parent_first["agency"] != parent
 
     return {
         "meta": meta,
@@ -540,6 +565,9 @@ def hash_ui_expectations() -> dict:
         "stale": stale["total"],
         "cat": cat,
         "catContracts": cat_contracts["total"],
+        "parent": parent,
+        "parentFinance": parent_rows["total"],
+        "parentFirstAgency": parent_first["agency"],
     }
 
 

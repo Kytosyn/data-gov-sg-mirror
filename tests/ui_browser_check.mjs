@@ -237,7 +237,7 @@ function parseCount(text) {
 
 async function setFilters(page, filters) {
   const merged = Object.assign({
-    q: "", kind: "", agency: "", cat: "", fresh: "", award: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    q: "", kind: "", agency: "", parent: "", cat: "", fresh: "", award: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
   }, filters || {});
   await page.evaluate(`(() => {
     const values = ${JSON.stringify(merged)};
@@ -255,7 +255,7 @@ async function setFilters(page, filters) {
 // (performance.now() around the input event, same task, so paint is excluded).
 async function timeFilters(page, filters) {
   const merged = Object.assign({
-    q: "", kind: "", agency: "", cat: "", fresh: "", award: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    q: "", kind: "", agency: "", parent: "", cat: "", fresh: "", award: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
   }, filters || {});
   return page.evaluate(`(() => {
     const values = ${JSON.stringify(merged)};
@@ -337,10 +337,12 @@ async function runFull(page, expect, checks, obs) {
     kindLabels: Array.from(document.querySelectorAll("#kind option")).map((o) => o.textContent),
     agency: Array.from(document.querySelectorAll("#agency option")).map((o) => o.textContent),
     agencyValues: Array.from(document.querySelectorAll("#agency option")).map((o) => o.value),
+    parent: Array.from(document.querySelectorAll("#parent option")).map((o) => o.textContent),
+    parentValues: Array.from(document.querySelectorAll("#parent option")).map((o) => o.value),
     cat: Array.from(document.querySelectorAll("#cat option")).map((o) => o.textContent),
     catValues: Array.from(document.querySelectorAll("#cat option")).map((o) => o.value),
   })`);
-  obs.options = { kind: options.kind, agencyCount: options.agency.length, catCount: options.cat.length };
+  obs.options = { kind: options.kind, agencyCount: options.agency.length, parentCount: options.parent.length, catCount: options.cat.length };
   checks.equal("kind options", options.kind, ["", "dataset", "contract", "tender", "budget"]);
   checks.add("kind labels carry counts",
     options.kindLabels[1].includes(fmt(meta.datasets)) &&
@@ -351,12 +353,18 @@ async function runFull(page, expect, checks, obs) {
   checks.equal("category option count (All + every category)", options.cat.length, 1 + meta.categories);
   checks.add("agency options match payload AG",
     JSON.stringify(options.agencyValues.slice(1)) === JSON.stringify(expect.agencies), options.agency.length);
+  checks.equal("parent option count (All + every parent agency)", options.parent.length, 1 + expect.parents.length);
+  checks.add("parent options match payload PARENTS",
+    JSON.stringify(options.parentValues.slice(1)) === JSON.stringify(expect.parents), options.parent.length);
+  checks.add("agency and parent option labels carry no stray whitespace",
+    options.agency.every((t) => t === t.trim()) && options.parent.every((t) => t === t.trim()),
+    options.agency.filter((t) => t !== t.trim()).concat(options.parent.filter((t) => t !== t.trim())).join(" | "));
   checks.add("category options match payload CAT",
     JSON.stringify(options.catValues.slice(1)) === JSON.stringify(expect.categories), options.cat.length);
 
   // -- accessibility markup, metadata and fonts ------------------------------
   const markup = await page.evaluate(`(() => {
-    const ids = ["q","kind","agency","cat","fresh","award","sort","dfrom","dto","vmin","vmax","prev","next"];
+    const ids = ["q","kind","agency","parent","cat","fresh","award","sort","dfrom","dto","vmin","vmax","prev","next"];
     const controls = ids.map((id) => {
       const el = document.getElementById(id);
       return {
@@ -395,7 +403,7 @@ async function runFull(page, expect, checks, obs) {
   const unnamed = markup.controls.filter((c) => !c.exists || (!(c.labels >= 1) && !c.ariaLabel && !c.text));
   checks.add("every control exists with an accessible name", unnamed.length === 0, JSON.stringify(unnamed));
   const named = markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel || c.text);
-  checks.equal("all 13 controls have an accessible name", named.length, 13);
+  checks.equal("all 14 controls have an accessible name", named.length, 14);
   checks.add("form controls are labelled with label[for] or aria-label",
     markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).length >= 10,
     markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).map((c) => c.id).join(","));
@@ -720,7 +728,7 @@ const READ_HASH_STATE = `(() => {
   const first = document.querySelector("#rows tr");
   return {
     hash: location.hash,
-    q: val("q"), kind: val("kind"), agency: val("agency"), cat: val("cat"), fresh: val("fresh"),
+    q: val("q"), kind: val("kind"), agency: val("agency"), parent: val("parent"), cat: val("cat"), fresh: val("fresh"),
     dfrom: val("dfrom"), dto: val("dto"), vmin: val("vmin"), vmax: val("vmax"), sort: val("sort"),
     matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
     statsText: document.getElementById("stats").textContent,
@@ -941,6 +949,32 @@ async function runHash(page, expect, checks, obs) {
   const catEdited = await page.evaluate(READ_HASH_STATE);
   checks.equal("hash cat: '&' in a category re-encodes on the next edit", catEdited.hash,
     "#q=lta&kind=contract&cat=Construction%20%26%20works");
+
+  // -- parent agency roll-up: one parent option covers every sub-unit ----------
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("parent=Ministry%20of%20Finance"));
+  const parentHash = await page.evaluate(READ_HASH_STATE);
+  obs.parent = { hash: parentHash.hash, matching: parentHash.matching, pinfo: parentHash.pinfo };
+  checks.equal("hash parent: the Ministry of Finance parent restores its control",
+    parentHash.parent, expect.parent);
+  checks.equal("hash parent: count equals Python expected_filter() (771 rows, all four sub-units)",
+    parentHash.matching, expect.parentFinance);
+  checks.add("hash parent: stats show the 4 raw sub-unit agency strings",
+    parentHash.statsText.includes("4 agencies"), parentHash.statsText);
+  checks.add("hash parent: the row shows the parent with the raw agency in the subline",
+    parentHash.firstRowText.includes("Ministry of Finance") &&
+    parentHash.firstRowText.includes(expect.parentFirstAgency),
+    parentHash.firstRowText.slice(0, 160));
+  await page.reload();
+  const parentReloaded = await page.evaluate(READ_HASH_STATE);
+  checks.equal("hash parent: reload keeps the parent filter", parentReloaded.parent, expect.parent);
+  checks.equal("hash parent: reload keeps 771 rows", parentReloaded.matching, expect.parentFinance);
+
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("parent=Not%20A%20Parent"));
+  const badParent = await page.evaluate(READ_HASH_STATE);
+  checks.equal("validation: an unknown parent agency is ignored", badParent.parent, "");
+  checks.equal("validation: unknown parent leaves the default count", badParent.matching, expect.initialMatching);
 
   // -- validation: unknown keys, unknown sort, garbage numbers ----------------
   await page.navigate("about:blank");

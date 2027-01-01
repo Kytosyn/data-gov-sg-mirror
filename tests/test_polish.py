@@ -358,7 +358,7 @@ class AccessibilityMarkupTests(unittest.TestCase):
 
     def test_every_form_control_has_a_label_for(self):
         control_ids = re.findall(r'<(?:input|select) id="([a-z]+)"', self.template)
-        self.assertEqual(control_ids, ["q", "kind", "agency", "cat", "fresh", "award", "sort",
+        self.assertEqual(control_ids, ["q", "kind", "agency", "parent", "cat", "fresh", "award", "sort",
                                        "dfrom", "dto", "vmin", "vmax"])
         for cid in control_ids:
             self.assertRegex(self.template, r'<label class="kyt-label" for="%s">[^<]+</label>' % cid,
@@ -528,7 +528,7 @@ class TenderAwardFilterTests(unittest.TestCase):
         self.assertIn('award: $("award").value', self.template)
         # the control feeds apply() like every other filter (replaceState path)
         self.assertRegex(self.template,
-                         r'\["q", "kind", "agency", "cat", "fresh", "award", [^\]]*\]\.forEach\(function \(id\)')
+                         r'\["q", "kind", "agency", "parent", "cat", "fresh", "award", [^\]]*\]\.forEach\(function \(id\)')
 
     def test_payload_counts_behind_the_filter(self):
         notes = self.payload["NOTE"]
