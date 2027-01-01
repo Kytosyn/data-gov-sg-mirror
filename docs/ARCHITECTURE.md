@@ -429,9 +429,10 @@ paid add-ons):
   checks against the live site. Checks: HTTP 200, served page byte-identical to
   the repo `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
-  sha256 and record count, plus the 180-assertion headless-Chromium UI check
+  sha256 and record count, plus the 217-assertion headless-Chromium UI check
   over HTTP (controls and labels, ARIA live region, theme emulation, embedded
-  fonts, description search, freshness filter, escaping and search latency).
+  fonts, description search, freshness filter, value-unit filter, escaping and
+  search latency).
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
   Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
   to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on
