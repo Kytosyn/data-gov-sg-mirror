@@ -214,7 +214,7 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
 
 
 class InternalLinkTests(unittest.TestCase):
-    DOCS = ["README.md", "NOTICE", "docs/ARCHITECTURE.md", "docs/AUDIT.md", "docs/ROADMAP.md"]
+    DOCS = ["README.md", "NOTICE", "docs/ARCHITECTURE.md", "docs/AUDIT.md", "docs/REFRESH.md", "docs/ROADMAP.md"]
 
     def test_relative_links_resolve(self):
         for rel in self.DOCS:
