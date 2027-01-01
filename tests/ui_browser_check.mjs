@@ -169,7 +169,14 @@ class Page {
   }
 }
 
-async function launchChrome(chromePath) {
+// A cold Chromium start on a shared CI runner can take well over 20 s (the
+// runner's dbus/GPU probes stall before the DevTools endpoint is announced),
+// so wait 45 s and retry the launch once on a fresh profile before giving up.
+// SG_GOV_DEVTOOLS_TIMEOUT_MS overrides the wait for local probes only.
+const DEVTOOLS_TIMEOUT_MS = Number(process.env.SG_GOV_DEVTOOLS_TIMEOUT_MS) || 45000;
+const CHROME_LAUNCH_ATTEMPTS = 2;
+
+async function launchChromeOnce(chromePath, timeoutMs) {
   const userDir = fs.mkdtempSync(path.join(os.tmpdir(), "sg-gov-ui-"));
   const isHeadlessShell = chromePath.includes("headless-shell");
   const args = [
@@ -180,23 +187,49 @@ async function launchChrome(chromePath) {
   if (!isHeadlessShell) args.unshift("--headless=new");
   const child = spawn(chromePath, args, { stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
-  const wsUrl = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("chrome did not expose devtools within 20 s: " + stderr.slice(0, 500))), 20000);
-    child.stderr.on("data", (buf) => {
-      stderr += buf.toString();
-      const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) { clearTimeout(timer); resolve(match[1]); }
-    });
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error("chrome exited early (code " + code + "): " + stderr.slice(0, 500)));
-    });
-  });
+  let exitCode = null;
   const cleanup = () => {
     try { child.kill("SIGKILL"); } catch (err) { /* ignore */ }
     try { fs.rmSync(userDir, { recursive: true, force: true }); } catch (err) { /* ignore */ }
   };
-  return { wsUrl, cleanup };
+  try {
+    const wsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(
+        "chrome did not expose devtools within " + Math.round(timeoutMs / 1000) + " s" +
+        " (exit code " + exitCode + "): " + stderr.slice(-600))), timeoutMs);
+      child.stderr.on("data", (buf) => {
+        stderr += buf.toString();
+        const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (match) { clearTimeout(timer); resolve(match[1]); }
+      });
+      child.on("exit", (code, signal) => {
+        clearTimeout(timer);
+        exitCode = code === null ? ("signal " + signal) : code;
+        reject(new Error("chrome exited early (exit code " + exitCode + "): " + stderr.slice(-600)));
+      });
+    });
+    return { wsUrl, cleanup };
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}
+
+async function launchChrome(chromePath) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= CHROME_LAUNCH_ATTEMPTS; attempt++) {
+    try {
+      return await launchChromeOnce(chromePath, DEVTOOLS_TIMEOUT_MS);
+    } catch (err) {
+      lastError = err;
+      if (attempt < CHROME_LAUNCH_ATTEMPTS) {
+        process.stderr.write("chrome launch attempt " + attempt + " of " + CHROME_LAUNCH_ATTEMPTS +
+          " failed; retrying with a fresh profile: " + ((err && err.message) || err) + "\n");
+      }
+    }
+  }
+  throw new Error("chrome launch failed after " + CHROME_LAUNCH_ATTEMPTS + " attempts: " +
+    ((lastError && lastError.message) || lastError));
 }
 
 const fmt = (n) => Number(n).toLocaleString("en-US");
