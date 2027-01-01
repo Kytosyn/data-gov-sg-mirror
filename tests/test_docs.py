@@ -24,6 +24,7 @@ documentation matches the repository and the code:
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import unittest
@@ -196,9 +197,11 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
     def test_dictionary_covers_every_record_field(self):
         record_keys = list(self.snap["records"][0].keys())
         self.assertEqual(record_keys, ["kind", "title", "agency", "category", "date", "value",
-                                       "unit", "party", "ref", "note"])
+                                       "unit", "party", "ref", "note", "source"])
         for key in record_keys:
             self.assertIn("`%s`" % key, self.raw, key)
+        # the source field's raw key -> explorer position 10 is documented
+        self.assertIn("`source` | position 10, index into `SRC`", self.raw)
 
     def test_documented_dataset_row_order_matches_build(self):
         dataset_keys = list(self.snap["datasets"][0].keys())
@@ -211,6 +214,14 @@ class ReadmeDataDictionaryTests(unittest.TestCase):
         record_keys = list(self.snap["records"][0].keys())
         documented = self.read_documented_order(r"Explorer `R` row, in fixed order: ([^.]+)\.")
         self.assertEqual(documented, record_keys)
+
+    def test_readme_documents_the_src_source_order(self):
+        src = self.snap["payload"]["SRC"]
+        self.assertEqual(len(src), 4)
+        match = re.search(r"`SRC` is the top-level payload array of source keys in fixed order —\s*"
+                          r"`(\[[^\]]+\])`", self.raw)
+        self.assertIsNotNone(match, "README does not list the fixed SRC order")
+        self.assertEqual(json.loads(match.group(1)), src)
 
 
 class InternalLinkTests(unittest.TestCase):

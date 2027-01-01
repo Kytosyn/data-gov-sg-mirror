@@ -81,6 +81,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
+| Per-row source provenance | — (API metadata only) | ✅ every contract, tender and budget row links to the dataset it came from |
 | Shareable deep links | — | ✅ filters, sort and page live in the URL hash |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
 
@@ -130,8 +131,20 @@ normalised into one shape (rules in `build.py`, details in
 | `party` | position 7 | string | GeBIZ: awarded supplier. SLA: successful bidder. Blank for budget rows |
 | `ref` | position 8 | string | GeBIZ: tender number. Blank for SLA and budget rows |
 | `note` | position 9, index into `NOTE` | string | GeBIZ: award status (or `No award`). SLA: mode of allocation. Expenditure: `FY<year> <basis>`. Fiscal: `<year> <basis>` |
+| `source` | position 10, index into `SRC` | enum | publishing dataset key (`gebiz_procurement` → position 0, `sla_tender_results` → 1, `government_total_expenditure` → 2, `government_fiscal_position` → 3); rendered under the row as `source: <source title> ↗` linking to `META.sources[idx].pageUrl` (`https://data.gov.sg/datasets/<datasetId>/view`) |
 
-Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`, `value`, `unit`, `party`, `ref`, `note`.
+Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`, `value`, `unit`, `party`, `ref`, `note`, `source`.
+
+`SRC` is the top-level payload array of source keys in fixed order —
+`["gebiz_procurement", "sla_tender_results", "government_total_expenditure", "government_fiscal_position"]` — mirroring `META.sources` one-to-one. A record row
+stores only the index into `SRC` at position 10; the explorer resolves the
+source title and dataset page URL from the fixed `META.sources` entry, never
+from row data (so the link href cannot be influenced by a data string). The
+GeBIZ source covers both contract awards and the GeBIZ no-award tender rows.
+Dataset rows (`D`) are unchanged: their title already links to the dataset page.
+A GeBIZ award row and a GeBIZ no-award tender row both resolve to
+`gebiz_procurement`; the row subline reads `ref · party · note` followed by the
+`source:` line.
 
 Value units differ per collection and must not be summed across them: contract
 awards are totals, SLA figures are monthly rent, budget lines are S$ millions
@@ -367,11 +380,13 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   and CSV fetch, retry/backoff, atomic writes, all-or-nothing snapshot updates,
   manifest hashes, byte-identical re-runs.
 - `tests/test_snapshots.py` — the committed snapshot: manifest sha256/counts,
-  catalogue schema, counts, age buckets, formats, record schema, `build.py`
-  determinism (byte-identical `index.html`, `--check`), embedded payload.
+  catalogue schema, counts, age buckets, formats, record schema, per-row source
+  provenance (`SRC` order, rows per source vs manifest, GeBIZ/SLA/expenditure/
+  fiscal source indexes), `build.py` determinism (byte-identical `index.html`,
+  `--check`), embedded payload.
 - `tests/test_build.py` — date and number parsing, the keyword category
-  classifier, normalisation per source, payload encoding, escaping of hostile
-  data strings (`<>&"`, `</script>`).
+  classifier, normalisation per source (including each record's `source` key),
+  payload encoding, escaping of hostile data strings (`<>&"`, `</script>`).
 - `tests/test_readme.py` — every figure quoted in this README is recomputed from
   `data/2027-01-01/` and compared.
 - `tests/test_ui.py` — loads `index.html` in headless Chromium (driven by
@@ -381,8 +396,10 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
   format tag, description, records) that must render escaped; its `hash` mode
   covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  and Back, validation) and the per-row source links (one contract, one GeBIZ
+  tender, one SLA tender and the two budget sources, plus no source line on
+  dataset rows). Skipped with a clear message if Node or Chromium is not
+  installed.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,
