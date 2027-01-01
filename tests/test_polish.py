@@ -358,7 +358,7 @@ class AccessibilityMarkupTests(unittest.TestCase):
 
     def test_every_form_control_has_a_label_for(self):
         control_ids = re.findall(r'<(?:input|select) id="([a-z]+)"', self.template)
-        self.assertEqual(control_ids, ["q", "kind", "agency", "cat", "fresh", "sort",
+        self.assertEqual(control_ids, ["q", "kind", "agency", "cat", "fresh", "unit", "sort",
                                        "dfrom", "dto", "vmin", "vmax"])
         for cid in control_ids:
             self.assertRegex(self.template, r'<label class="kyt-label" for="%s">[^<]+</label>' % cid,

@@ -21,7 +21,7 @@ the Vercel project, deploy commands and verification.
 One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
 **description** — filter by collection, agency, category, dataset freshness,
-date range and SGD value, sort, and page through all of it.
+value unit, date range and value, sort, and page through all of it.
 
 | Collection | Records | Source (data.gov.sg dataset) | Publisher | What a row is |
 |---|---|---|---|---|
@@ -31,8 +31,19 @@ date range and SGD value, sort, and page through all of it.
 | Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
 
 Filters: collection, agency (150 distinct), category (22 distinct), dataset
-freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
-newest, oldest, value high→low, value low→high, title, agency.
+freshness (5 age buckets), value unit (S$ amount vs S$ per month SLA rent),
+date from/to, minimum/maximum value. Sorts: newest, oldest, value high→low,
+value low→high, title, agency.
+
+Values come from three measures that are not comparable: contract award totals
+(unit `SGD`), whole-of-government budget aggregates (unit `SGD`), and monthly
+rents for state property (unit `SGD/month`). With a unit selected, the value
+filter (`Min value (S$)` / `Max value (S$)`) and the value sorts compare
+like-for-like rows only — `SGD` = 19,385 rows (17,825 awards + 1,560 budget
+lines), `SGD/month` = 521 rows — and rows with no number (no-award tenders and
+SLA rows without a numeric rent) drop out. "Any unit" is the default and
+behaves as before, so `Min value = 1000000` still reaches the
+S$1,065,678/month rent — pick a unit before ranking values.
 
 ---
 
@@ -47,8 +58,8 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 ```
 
 - The hash (`location.hash`) is URL-encoded `key=value` pairs joined with `&`,
-  in this order: `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`,
-  `vmax`, `sort`, `page`.
+  in this order: `q`, `kind`, `agency`, `cat`, `fresh`, `unit`, `dfrom`, `dto`,
+  `vmin`, `vmax`, `sort`, `page`.
 - Empty and default values are left out (empty `q`/`kind`, `sort=date-desc`,
   `page=0`), so the default view has no hash at all and the bare URL stays
   clean.
@@ -57,10 +68,10 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
   again at page 1. Prev/Next add one history entry (`history.pushState`), so
   Back walks the pages; reload keeps the view.
 - Opening a hand-edited hash follows the same rules: unknown keys are ignored,
-  an unknown `sort` falls back to `date-desc`, a `kind`, `agency`, `cat` or
-  `fresh` outside the page's options is ignored, dates must be `YYYY-MM-DD`,
-  non-numeric or negative `vmin`/`vmax`/`page` are treated as unset (never
-  `NaN`), and a `page` past the last page clamps to the last page.
+  an unknown `sort` falls back to `date-desc`, a `kind`, `agency`, `cat`,
+  `fresh` or `unit` outside the page's options is ignored, dates must be
+  `YYYY-MM-DD`, non-numeric or negative `vmin`/`vmax`/`page` are treated as
+  unset (never `NaN`), and a `page` past the last page clamps to the last page.
 - The full contract is in
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#62-shareable-links-the-url-hash-contract)
   and pinned by `tests/test_hash_state.py` plus the headless-browser `hash`
@@ -76,6 +87,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Works offline | — | ✅ |
 | Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,613 rows |
 | Filter contracts by agency / category / date / SGD value | — | ✅ |
+| Compare values like-for-like | — (monthly rents and award totals sit in separate datasets) | ✅ value unit filter: `SGD` amounts vs `SGD/month` rents, never ranked together |
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
@@ -135,7 +147,12 @@ Explorer `R` row, in fixed order: `kind`, `title`, `agency`, `category`, `date`,
 
 Value units differ per collection and must not be summed across them: contract
 awards are totals, SLA figures are monthly rent, budget lines are S$ millions
-scaled to SGD, and fiscal balance lines can be negative.
+scaled to SGD, and fiscal balance lines can be negative. The explorer's **Value
+unit** filter (`#unit`) is the UI guard for this: value filters and value sorts
+compare like-for-like rows only within the selected unit (`SGD` or
+`SGD/month`), and rows with no numeric value match neither unit. "Any unit"
+leaves the value controls as they were (one ranking across all three measures),
+so it is the caller's job to pick a unit before comparing.
 
 ---
 
@@ -336,9 +353,9 @@ Both modes assert HTTP 200, a served page byte-identical to the repo
 `index.html`, the snapshot date and dataset/record counts in the page matching
 the repo, and every archive file under `/data/<snapshot>/` matching
 `manifest.json` (sha256 and record count); the headless-Chromium check then
-searches, filters, sorts and pages the served page (180 assertions: controls
+searches, filters, sorts and pages the served page (217 assertions: controls
 and labels, ARIA live region, theme emulation, embedded fonts, description
-search, freshness filter, escaping and search latency).
+search, freshness filter, value-unit filter, escaping and search latency).
 
 **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app, deployed
 by Vercel from `master` at commit `d5584f9`. `python3 verify_deploy.py --local`
@@ -377,12 +394,18 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
 - `tests/test_ui.py` — loads `index.html` in headless Chromium (driven by
   `tests/ui_browser_check.mjs` over the DevTools Protocol using Node's built-in
   WebSocket, no npm packages) and exercises search, every filter (including
-  freshness), sorting, paging, the empty state, labels/ARIA, theme emulation,
-  embedded fonts, search latency and a hostile-strings fixture (name, agency,
-  format tag, description, records) that must render escaped; its `hash` mode
-  covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  freshness and the value unit), sorting, paging, the empty state, labels/ARIA,
+  theme emulation, embedded fonts, search latency and a hostile-strings fixture
+  (name, agency, format tag, description, records) that must render escaped; its
+  `hash` mode covers the shareable-link contract (typing, reload, literal hash
+  URLs, Next and Back, validation). Skipped with a clear message if Node or
+  Chromium is not installed.
+- `tests/test_unit_filter.py` — the value-unit filter: the `#unit` select, its
+  label and three options, the unit rule in `rebuild()` (numeric rows of that
+  unit only, applied before `vmin`/`vmax`), the committed-snapshot counts
+  (19,385 `SGD` rows, 521 `SGD/month` rows, largest contract award
+  S$1,814,961,863), the `unit` hash key and the README/ARCHITECTURE
+  documentation.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,

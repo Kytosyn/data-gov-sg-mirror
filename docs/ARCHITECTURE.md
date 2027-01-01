@@ -260,9 +260,21 @@ vanilla JavaScript in the page.
   dataset freshness `fresh` (`fresh` ≤ 30 days, `recent` 31–90, `aging` 91–365,
   `old` 1–2 years, `stale` > 2 years; records have no age and drop out when a
   bucket is selected), `agency`, `cat` (category — formats for dataset rows,
-  classifier/sector for record rows), date range `dfrom` / `dto` (ISO date
-  comparison), and SGD value range `vmin` / `vmax` (numeric rows only; blanks
-  are excluded when a value filter is active).
+  classifier/sector for record rows), value unit `unit` (`SGD` or `SGD/month`;
+  see below), date range `dfrom` / `dto` (ISO date comparison), and value range
+  `vmin` / `vmax` (numeric rows only; blanks are excluded when a value filter is
+  active).
+- **Value unit (`#unit`)**: the three money measures in the archive are not
+  comparable — 17,825 contract awards (`unit=SGD`, one-off award totals), 1,560
+  budget lines (`unit=SGD`, whole-of-government annual aggregates) and 521 SLA
+  state-property tenders (`unit=SGD/month`, monthly rent). Picking a unit keeps
+  only rows that carry a number (`value != null`) in that exact unit:
+  `unit=SGD` → 19,385 rows, `unit=SGD/month` → 521 rows; the 68 valueless SLA
+  rows and the 639 no-award GeBIZ tenders match neither. So `vmin` / `vmax` and
+  the `value-desc` / `value-asc` sorts compare like-for-like rows only while a
+  unit is selected. `""` ("Any unit", the default) applies no unit rule and
+  behaves exactly as before: `vmin=1000000` alone still matches the
+  S$1,065,678/month rent row, and `value-desc` interleaves all three measures.
 - **Sort** (`sort`): `date-desc` (default, newest first), `date-asc`,
   `value-desc`, `value-asc`, `title-asc`, `agency-asc`. Title and agency sorts
   compare precomputed lower-cased keys.
@@ -270,7 +282,7 @@ vanilla JavaScript in the page.
   Z · page N of M" line; no row cutoff.
 - **Shareable links**: the view (filters, sort, page) is mirrored into
   `location.hash` as URL-encoded `key=value` pairs joined with `&`, in the
-  order `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
+  order `q`, `kind`, `agency`, `cat`, `fresh`, `unit`, `dfrom`, `dto`, `vmin`, `vmax`,
   `sort`, `page` — so a filtered view can be copied, shared and reloaded (see
   §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
@@ -333,9 +345,10 @@ The view lives in `location.hash` so a business-development user can send a
 colleague "LTA contract awards, value high→low, 2025 only" as one URL.
 
 - **Encoding**: URL-encoded `key=value` pairs joined with `&`, emitted in this
-  order: `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
+  order: `q`, `kind`, `agency`, `cat`, `fresh`, `unit`, `dfrom`, `dto`, `vmin`, `vmax`,
   `sort`, `page`. Values are `encodeURIComponent`-encoded, so an agency with
-  spaces becomes `agency=Land%20Transport%20Authority`.
+  spaces becomes `agency=Land%20Transport%20Authority` and the unit
+  `SGD/month` becomes `unit=SGD%2Fmonth`.
 - **Omission**: empty values, the default sort (`sort=date-desc`) and page 0
   (`page=0`) are left out, so the default view has no hash at all and the bare
   URL stays clean. Clearing every filter returns to the bare URL.
@@ -347,8 +360,8 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   the form controls are set, the filtered list is rebuilt and the page
   restored; the page number has no effect on the result set.
 - **Validation**: unknown keys are ignored; an unknown `sort` falls back to
-  `date-desc`; `kind`, `agency`, `cat` and `fresh` must be in the page's own
-  vocabulary (otherwise ignored); `dfrom` / `dto` must match `YYYY-MM-DD`;
+  `date-desc`; `kind`, `agency`, `cat`, `fresh` and `unit` must be in the page's
+  own vocabulary (otherwise ignored); `dfrom` / `dto` must match `YYYY-MM-DD`;
   non-numeric or negative `vmin`, `vmax` and `page` are treated as unset and
   never produce `NaN`; a `page` past the last page clamps to the last page
   (`render()` clamps `state.page` to `pages - 1`).
