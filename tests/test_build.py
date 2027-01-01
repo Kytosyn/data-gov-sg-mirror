@@ -261,6 +261,7 @@ class EncodePayloadTests(unittest.TestCase):
         payload = build.encode_payload(datasets, records, manifest)
         meta = payload["META"]
         self.assertEqual(payload["AG"], ["A", "B"])
+        self.assertEqual(payload["PARENTS"], [])
         self.assertEqual(payload["CAT"], ["CSV", "PDF"])
         self.assertEqual(payload["NOTE"], ["", "N1"])
         self.assertEqual(payload["UNITS"], ["SGD", "SGD/month"])
@@ -270,6 +271,7 @@ class EncodePayloadTests(unittest.TestCase):
         self.assertEqual(meta["records"], 2)
         self.assertEqual(meta["byKind"], {"dataset": 2, "contract": 1, "tender": 1, "budget": 0})
         self.assertEqual(meta["agencies"], 2)
+        self.assertEqual(meta["parents"], 0)
         self.assertEqual(meta["categories"], 2)
         self.assertEqual(meta["catalogueSha256"], "abc")
         self.assertEqual(payload["D"], [
@@ -277,13 +279,36 @@ class EncodePayloadTests(unittest.TestCase):
             ["d_2", "Two", 0, 1, "u", None, "s", "", True, ""],
         ])
         self.assertEqual(payload["R"], [
-            [1, "C", 0, 0, "2025-01-01", 10, 0, "P", "R", 1],
-            [2, "T", 1, 1, "2024-01-01", None, 1, "", "R2", 0],
+            [1, "C", 0, 0, "2025-01-01", 10, 0, "P", "R", 1, -1],
+            [2, "T", 1, 1, "2024-01-01", None, 1, "", "R2", 0, -1],
         ])
         self.assertEqual(len(meta["sources"]), 4)
         for info, src in zip(meta["sources"], sources.SOURCES):
             self.assertEqual(info["pageUrl"], "https://data.gov.sg/datasets/%s/view" % src["dataset_id"])
             self.assertEqual(info["records"], 0)
+
+    def test_parent_agency_is_encoded_as_an_index_into_parents(self):
+        datasets = [{"id": "d_1", "name": "One", "agency": "Ministry of Finance", "category": "CSV",
+                     "updated": "u", "age": 1, "covStart": "", "covEnd": "", "deprecated": False,
+                     "description": ""}]
+        records = [
+            {"kind": "contract", "title": "C", "agency": "Ministry of Finance - Vital",
+             "category": "CSV", "date": "2025-01-01", "value": 10, "unit": "SGD", "party": "P",
+             "ref": "R", "note": "N1", "parent": "Ministry of Finance"},
+            {"kind": "budget", "title": "B", "agency": "Ministry of Finance", "category": "CSV",
+             "date": "2025-04-01", "value": 5, "unit": "SGD", "party": "", "ref": "",
+             "note": "", "parent": ""},
+        ]
+        manifest = {"snapshot": "2027-01-01", "licence": "L", "catalogue": {"sha256": "abc"},
+                    "sources": {s["key"]: {"records": 0} for s in sources.SOURCES}}
+        payload = build.encode_payload(datasets, records, manifest)
+        self.assertEqual(payload["PARENTS"], ["Ministry of Finance"])
+        self.assertEqual(payload["META"]["parents"], 1)
+        self.assertEqual([row[10] for row in payload["R"]], [0, -1])
+        # the raw agency strings are untouched and both live in AG
+        self.assertEqual(payload["AG"], ["Ministry of Finance", "Ministry of Finance - Vital"])
+        self.assertEqual([payload["AG"][row[2]] for row in payload["R"]],
+                         ["Ministry of Finance - Vital", "Ministry of Finance"])
 
 
 class RenderEscapingTests(unittest.TestCase):

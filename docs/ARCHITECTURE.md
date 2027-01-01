@@ -200,7 +200,12 @@ Steps:
    - GeBIZ rows: `award_date` is `d/m/yyyy` (day first) → ISO date;
      `tender_detail_status == "Awarded to No Suppliers"` becomes a **tender**
      with no value and note `No award`, every other row a **contract** with the
-     awarded amount (SGD) and supplier; `category` is the keyword classifier.
+     awarded amount (SGD) and supplier; `category` is the keyword classifier;
+     **`agency` and `party` (supplier) are trimmed** (leading/trailing
+     whitespace, including the trailing TAB on 40
+     `"Anglo-Chinese School (Independent)\t"` rows, is dropped so no option
+     label carries invisible whitespace), and `parent` is the derived parent
+     agency (next step).
    - SLA rows: award date in any of the three published shapes — `m/d/yyyy`
      (month first), `d m yyyy`, `d m yy` — falling back to `closing_date`, then
      `year-01-01`; value is the **monthly** rent (`SGD/month`) when numeric, else
@@ -218,14 +223,30 @@ Steps:
    first keyword group that matches the tender description (case-insensitive,
    whole words), else `Others`. This is a deterministic business-development
    aid, not an official taxonomy.
-4. **Encode the compact payload** embedded in the page (`build.encode_payload`):
-   `META` (snapshot, licence, counts, source list), `AG` (agencies), `CAT`
-   (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `D` (dataset
-   rows: `id`, `name`, agency index, format index, `updated`, `age`, `covStart`,
-   `covEnd`, `deprecated`, `description`) and `R` (record rows), with
-   agencies/categories/notes/units/kinds stored as indexes into the string
-   tables.
-5. **Assemble the stylesheet and render** `templates/explorer.html`:
+4. **Derive the parent agency** of every GeBIZ procurement row (18,464 rows)
+   with `build.py::parent_agency()`: the documented `AGENCY_PARENT_MAP` table
+   maps the 35 sub-unit strings of this snapshot (`Ministry of Finance - Vital`,
+   `Ministry of Finance-Ministry Headquarter`, `Judiciary-State Courts`, the
+   nine `Prime Minister's Office-…` strings, …) to their parent agency; the
+   `<Parent> - <Sub-unit>` / `<Parent>-<Sub-unit>` rule resolves any other
+   string whose head is one of the canonical `PARENT_AGENCIES`; every other
+   string stands alone (`Attorney-General's Chambers`, `ISEAS - Yusof Ishak
+   Institute`, `Anglo-Chinese School (Independent)`). The 113 distinct GeBIZ
+   agency strings therefore roll up to **90 parent agencies** (35 strings /
+   3,049 rows roll up; 78 stand alone). The raw `agency` string is never
+   rewritten — it stays verbatim (trimmed) in the row and in `AG`, and the
+   catalogue's 74 `managedByAgencyName` values are untouched. Catalogue
+   datasets, SLA tenders and MOF budget lines carry `parent = ""`.
+5. **Encode the compact payload** embedded in the page (`build.encode_payload`):
+   `META` (snapshot, licence, counts, source list), `AG` (agencies), `PARENTS`
+   (parent agencies), `CAT` (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`),
+   `KINDS`, `D` (dataset rows: `id`, `name`, agency index, format index,
+   `updated`, `age`, `covStart`, `covEnd`, `deprecated`, `description`) and `R`
+   (record rows: kind index, title, agency index, category index, date, value,
+   unit index, party, ref, note index, **parent index** into `PARENTS`, `-1`
+   when the row has no parent), with agencies/parents/categories/notes/units/
+   kinds stored as indexes into the string tables.
+6. **Assemble the stylesheet and render** `templates/explorer.html`:
    - the page's single `<style>` block is the inlined Kytosyn design tokens
      (each `@font-face` `url("./brand/fonts/…")` is replaced by a
      `data:font/woff2;base64,…` URI read from `templates/kytosyn/fonts/`), then
@@ -259,10 +280,13 @@ vanilla JavaScript in the page.
 - **Filters**: collection `kind` (`dataset`, `contract`, `tender`, `budget`),
   dataset freshness `fresh` (`fresh` ≤ 30 days, `recent` 31–90, `aging` 91–365,
   `old` 1–2 years, `stale` > 2 years; records have no age and drop out when a
-  bucket is selected), `agency`, `cat` (category — formats for dataset rows,
-  classifier/sector for record rows), date range `dfrom` / `dto` (ISO date
-  comparison), and SGD value range `vmin` / `vmax` (numeric rows only; blanks
-  are excluded when a value filter is active).
+  bucket is selected), `agency`, `parent` (parent agency — the GeBIZ sub-units
+  rolled up to their ministry by `build.py::parent_agency()`; datasets, SLA
+  tenders and budget lines have no parent and drop out while a parent filter is
+  active), `cat` (category — formats for dataset rows, classifier/sector for
+  record rows), date range `dfrom` / `dto` (ISO date comparison), and SGD value
+  range `vmin` / `vmax` (numeric rows only; blanks are excluded when a value
+  filter is active).
 - **Sort** (`sort`): `date-desc` (default, newest first), `date-asc`,
   `value-desc`, `value-asc`, `title-asc`, `agency-asc`. Title and agency sorts
   compare precomputed lower-cased keys.
@@ -270,16 +294,17 @@ vanilla JavaScript in the page.
   Z · page N of M" line; no row cutoff.
 - **Shareable links**: the view (filters, sort, page) is mirrored into
   `location.hash` as URL-encoded `key=value` pairs joined with `&`, in the
-  order `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
-  `sort`, `page` — so a filtered view can be copied, shared and reloaded (see
-  §6.2).
+  order `q`, `kind`, `agency`, `parent`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`,
+  `vmax`, `sort`, `page` — so a filtered view can be copied, shared and
+  reloaded (see §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
   `deprecated` badge; record rows show reference · party · note underneath),
-  collection badge, agency, category (dataset rows render the format as a
-  badge), date (dataset rows also show an age badge whose tooltip states the
-  update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn, older bad),
-  value (S$ B / M / whole, `/mo` for SLA, `−` for blanks).
+  collection badge, agency (a rolled-up GeBIZ row shows its parent agency with
+  the raw published string in the subline), category (dataset rows render the
+  format as a badge), date (dataset rows also show an age badge whose tooltip
+  states the update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn,
+  older bad), value (S$ B / M / whole, `/mo` for SLA, `−` for blanks).
 - **Freshness indicators**: the header freshness strip shows a badge per age
   bucket with its dataset count (`#freshness`), the freshness filter options
   repeat those counts, and every dataset row's age badge explains itself on
@@ -333,9 +358,11 @@ The view lives in `location.hash` so a business-development user can send a
 colleague "LTA contract awards, value high→low, 2025 only" as one URL.
 
 - **Encoding**: URL-encoded `key=value` pairs joined with `&`, emitted in this
-  order: `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
-  `sort`, `page`. Values are `encodeURIComponent`-encoded, so an agency with
-  spaces becomes `agency=Land%20Transport%20Authority`.
+  order: `q`, `kind`, `agency`, `parent`, `cat`, `fresh`, `dfrom`, `dto`,
+  `vmin`, `vmax`, `sort`, `page`. Values are `encodeURIComponent`-encoded, so
+  an agency with spaces becomes `agency=Land%20Transport%20Authority` and a
+  parent agency becomes `parent=Ministry%20of%20Finance` (771 rows: all four
+  Ministry of Finance sub-unit strings).
 - **Omission**: empty values, the default sort (`sort=date-desc`) and page 0
   (`page=0`) are left out, so the default view has no hash at all and the bare
   URL stays clean. Clearing every filter returns to the bare URL.
@@ -347,11 +374,11 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   the form controls are set, the filtered list is rebuilt and the page
   restored; the page number has no effect on the result set.
 - **Validation**: unknown keys are ignored; an unknown `sort` falls back to
-  `date-desc`; `kind`, `agency`, `cat` and `fresh` must be in the page's own
-  vocabulary (otherwise ignored); `dfrom` / `dto` must match `YYYY-MM-DD`;
-  non-numeric or negative `vmin`, `vmax` and `page` are treated as unset and
-  never produce `NaN`; a `page` past the last page clamps to the last page
-  (`render()` clamps `state.page` to `pages - 1`).
+  `date-desc`; `kind`, `agency`, `parent`, `cat` and `fresh` must be in the
+  page's own vocabulary (otherwise ignored); `dfrom` / `dto` must match
+  `YYYY-MM-DD`; non-numeric or negative `vmin`, `vmax` and `page` are treated
+  as unset and never produce `NaN`; a `page` past the last page clamps to the
+  last page (`render()` clamps `state.page` to `pages - 1`).
 - **Example**:
   `index.html#q=lta&kind=contract&dfrom=2025-01-01&sort=value-desc&page=1`.
 - **Pinned by**: `tests/test_hash_state.py` (keys, omission, replaceState /
@@ -416,9 +443,10 @@ paid add-ons):
   checks against the live site. Checks: HTTP 200, served page byte-identical to
   the repo `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
-  sha256 and record count, plus the 180-assertion headless-Chromium UI check
-  over HTTP (controls and labels, ARIA live region, theme emulation, embedded
-  fonts, description search, freshness filter, escaping and search latency).
+  sha256 and record count, plus the 193-assertion headless-Chromium UI check
+  over HTTP (controls and labels, parent-agency roll-up, ARIA live region,
+  theme emulation, embedded fonts, description search, freshness filter,
+  escaping and search latency).
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
   Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
   to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on

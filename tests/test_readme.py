@@ -88,6 +88,29 @@ class ReadmeTests(unittest.TestCase):
 
     # -- data quality -------------------------------------------------------
 
+    def test_parent_agency_figures(self):
+        payload = self.snap["payload"]
+        (quoted_parents,) = self.find(r"parent agency \((\d+) distinct")
+        self.assertEqual(int(quoted_parents), len(payload["PARENTS"]))
+        self.assertEqual(int(quoted_parents), 90)
+        self.assertEqual(int(quoted_parents), payload["META"]["parents"])
+        (rollup_parents,) = self.find(r"\*\*(\d+) parent agencies\*\*")
+        self.assertEqual(int(rollup_parents), len(payload["PARENTS"]))
+        (fin_strings, fin_rows) = self.find(r"Ministry of Finance = (\d+) strings / ([\d,]+) rows")
+        (ha_strings, ha_rows) = self.find(r"Ministry of Home Affairs = (\d+) strings / ([\d,]+) rows")
+        gebiz = [r for r in self.records if r["parent"]]
+        self.assertEqual(len(gebiz), 18464)
+        for parent, strings, rows in (("Ministry of Finance", fin_strings, fin_rows),
+                                      ("Ministry of Home Affairs", ha_strings, ha_rows)):
+            matched = [r for r in gebiz if r["parent"] == parent]
+            self.assertEqual(n(rows), len(matched), parent)
+            self.assertEqual(int(strings), len({r["agency"] for r in matched}), parent)
+        (rolled_strings, rolled_rows, standalone) = self.find(
+            r"(\d+) strings carry a sub-unit suffix \(([\d,]+) rows\) and (\d+) stand alone")
+        self.assertEqual(n(rolled_rows), sum(1 for r in gebiz if r["parent"] != r["agency"]))
+        self.assertEqual(int(rolled_strings), len({r["agency"] for r in gebiz if r["parent"] != r["agency"]}))
+        self.assertEqual(int(rolled_strings) + int(standalone), len({r["agency"] for r in gebiz}))
+
     def test_duplicate_names(self):
         (dups, rows) = self.find(r"\*\*(\d+) duplicate dataset names\*\* \((\d+) rows\)")
         names = collections.Counter(r["name"] for r in self.cat)
