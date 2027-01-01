@@ -283,7 +283,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "84ec1c3fee1005b89298818d6a1aa6ac38a2d00d0eef6b9afbb62790fab2d5bf")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
@@ -421,6 +421,7 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertIn("not endorsed by, affiliated with, or officially connected", html)
         self.assertEqual(html.count("__SNAPSHOT__") + html.count("__TITLE__")
                          + html.count("__SUBTITLE__") + html.count("__SOURCE_LIST__")
+                         + html.count("__ARCHIVE_LIST__")
                          + html.count("__PAYLOAD__") + html.count("__STYLE__")
                          + html.count("__FAVICON__") + html.count("__OG_TITLE__"), 0)
 

@@ -846,6 +846,8 @@ body { margin: 0; }
 }
 .sgd-footer ul { margin: 6px 0; padding-left: 18px; }
 .sgd-footer code { margin-inline: 2px; }
+.sgd-archive { margin-top: 6px; }
+.sgd-archive ul { overflow-wrap: anywhere; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1080px) {
@@ -956,6 +958,10 @@ body { margin: 0; }
     <b>Attribution.</b> Contains information from data.gov.sg datasets accessed on 2027-01-01 from the Government of Singapore, made available under the terms of the Singapore Open Data Licence version 1.0 (<a href="https://data.gov.sg/open-data-licence">data.gov.sg/open-data-licence</a>).
     <ul><li><a href="https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view">Government Procurement via GeBIZ</a> — Ministry of Finance (18,464 records in this snapshot)</li><li><a href="https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view">SLA Tender and Bidding Results Information</a> — Singapore Land Authority (589 records in this snapshot)</li><li><a href="https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view">Government Total Expenditure</a> — Ministry of Finance (1,200 records in this snapshot)</li><li><a href="https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view">Government Fiscal Position</a> — Ministry of Finance (360 records in this snapshot)</li></ul>
     This is an independent archive; it is not endorsed by, affiliated with, or officially connected to the Government of Singapore or GovTech.<br>
+    <nav class="sgd-archive" id="archive-files" aria-label="Archive files">
+      <b>Archive files (snapshot 2027-01-01).</b> Machine-readable files behind this page:
+      <ul><li><a href="data/2027-01-01/manifest.json">manifest.json</a> — snapshot manifest — per-file sha256, record counts and licence</li><li><a href="data/2027-01-01/catalogue.json">catalogue.json</a> — catalogue listing — 5,628 records</li><li><a href="data/2027-01-01/sources/gebiz_procurement.csv">sources/gebiz_procurement.csv</a> — Government Procurement via GeBIZ — Ministry of Finance — 18,464 records — dataset d_acde1106003906a75c3fa052592f2fcb</li><li><a href="data/2027-01-01/sources/government_fiscal_position.csv">sources/government_fiscal_position.csv</a> — Government Fiscal Position — Ministry of Finance — 360 records — dataset d_0f0800a6b2b4b391daffcd88b2cc97fd</li><li><a href="data/2027-01-01/sources/government_total_expenditure.csv">sources/government_total_expenditure.csv</a> — Government Total Expenditure — Ministry of Finance — 1,200 records — dataset d_00f95040967791729d51bd7cd6af2355</li><li><a href="data/2027-01-01/sources/sla_tender_results.csv">sources/sla_tender_results.csv</a> — SLA Tender and Bidding Results Information — Singapore Land Authority — 589 records — dataset d_2057d332317dd0d045e392fe4e9aca57</li></ul>
+    </nav>
     <b>Snapshot.</b> 2027-01-01 · <b>API.</b> <code class="kyt-code">GET https://api-production.data.gov.sg/v2/public/api/datasets?page=N</code> · metadata <code class="kyt-code">/v2/public/api/datasets/{id}/metadata</code> · download <code class="kyt-code">api-open.data.gov.sg/v1/public/api/datasets/{id}/initiate-download</code>
   </div>
 </footer>

@@ -399,6 +399,73 @@ def _fmt_count(n: int) -> str:
     return f"{n:,}"
 
 
+# ---------------------------------------------------------------------------
+# Archive file list rendered in the page footer
+#
+# Every href is built from a path recorded in manifest.json and validated
+# before it becomes markup: only a plain relative path (no scheme, no leading
+# slash, no ``..``) is accepted, so a hostile manifest cannot inject a link.
+
+ARCHIVE_PATH_RE = re.compile(r"^[A-Za-z0-9_./-]+$")
+SNAPSHOT_NAME_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+def is_safe_archive_path(path) -> bool:
+    """True when a manifest-declared relative path is safe to link to."""
+    if not isinstance(path, str) or not path:
+        return False
+    if ".." in path or path.startswith("/"):
+        return False
+    return bool(ARCHIVE_PATH_RE.match(path))
+
+
+def archive_files(manifest: dict) -> list:
+    """The snapshot's machine-readable files, derived from ``manifest.json``.
+
+    Returns ``[{href, label, detail}]`` for the manifest itself, the catalogue
+    and every source CSV, so the list cannot drift when a snapshot or a source
+    is added. A manifest entry whose path fails :func:`is_safe_archive_path`
+    is skipped rather than emitted.
+    """
+    snapshot = manifest.get("snapshot") or ""
+    if not isinstance(snapshot, str) or not SNAPSHOT_NAME_RE.match(snapshot):
+        return []
+    prefix = f"data/{snapshot}/"
+    files = [{
+        "href": prefix + "manifest.json",
+        "label": "manifest.json",
+        "detail": "snapshot manifest — per-file sha256, record counts and licence",
+    }]
+    catalogue = manifest.get("catalogue")
+    if isinstance(catalogue, dict):
+        rel = catalogue.get("file") or "catalogue.json"
+        if is_safe_archive_path(rel):
+            files.append({
+                "href": prefix + rel,
+                "label": rel,
+                "detail": f"catalogue listing — {_fmt_count(int(catalogue.get('records') or 0))} records",
+            })
+    manifest_sources = manifest.get("sources")
+    if isinstance(manifest_sources, dict):
+        for key in sorted(manifest_sources):
+            entry = manifest_sources[key]
+            if not isinstance(entry, dict):
+                continue
+            rel = entry.get("file")
+            if not is_safe_archive_path(rel):
+                continue
+            files.append({
+                "href": prefix + rel,
+                "label": rel,
+                "detail": (
+                    f"{entry.get('title') or key} — {entry.get('publisher') or 'unknown publisher'} — "
+                    f"{_fmt_count(int(entry.get('records') or 0))} records — "
+                    f"dataset {entry.get('datasetId') or 'unknown'}"
+                ),
+            })
+    return files
+
+
 def _read_css(path: str) -> str:
     with open(path, encoding="utf-8") as fh:
         return fh.read()
@@ -484,6 +551,10 @@ def render_html(snapshot_dir: str) -> str:
         f' ({_fmt_count(s["records"])} records in this snapshot)</li>'
         for s in meta["sources"]
     )
+    archive_list = "".join(
+        f'<li><a href="{esc(f["href"])}">{esc(f["label"])}</a> — {esc(f["detail"])}</li>'
+        for f in archive_files(manifest)
+    )
 
     block = "\n".join(
         f"const {name} = {js_json(payload[name])};"
@@ -495,6 +566,7 @@ def render_html(snapshot_dir: str) -> str:
             .replace("__OG_TITLE__", esc(og_title))
             .replace("__SUBTITLE__", subtitle)
             .replace("__SOURCE_LIST__", source_list)
+            .replace("__ARCHIVE_LIST__", archive_list)
             .replace("__SNAPSHOT__", esc(meta["snapshot"]))
             .replace("__FAVICON__", favicon_data_uri())
             .replace("__STYLE__", build_style())

@@ -287,6 +287,17 @@ vanilla JavaScript in the page.
 - **Stat tiles**: matching count, per-collection counts, agencies seen, total
   records in the archive (`role="status"`, `aria-live="polite"`,
   `aria-atomic="true"`).
+- **Footer archive files**: a `<nav id="archive-files">` block titled "Archive
+  files (snapshot `<snapshot>`)" lists the raw machine-readable files as plain
+  relative links — `data/<snapshot>/manifest.json`, `data/<snapshot>/catalogue.json`
+  with the catalogue record count, and each source CSV with its publisher,
+  record count and dataset id. The list is derived from `manifest.json` at
+  build time (`build.archive_files`) so it cannot drift when a snapshot or a
+  source is added; a manifest path is only emitted when it matches
+  `^[A-Za-z0-9_./-]+$` and contains no `..` (`build.is_safe_archive_path`), and
+  every label is escaped with `esc()`. The links work from a repository checkout
+  and from the deployment root; a standalone `index.html` without `data/` does
+  not resolve them.
 - **Keyboard**: every control is labelled and reachable, focus is visible, and
   `/` focuses the search box when focus is not already inside a control.
 - **Not in the explorer yet**: snapshot diff / change history (backlog).
@@ -416,14 +427,16 @@ paid add-ons):
   checks against the live site. Checks: HTTP 200, served page byte-identical to
   the repo `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
-  sha256 and record count, plus the 180-assertion headless-Chromium UI check
-  over HTTP (controls and labels, ARIA live region, theme emulation, embedded
-  fonts, description search, freshness filter, escaping and search latency).
+  sha256 and record count, every link rendered in the page's
+  `#archive-files` list returning HTTP 200 with the sha256 recorded in
+  `manifest.json`, plus the 180-assertion headless-Chromium UI check over HTTP
+  (controls and labels, ARIA live region, theme emulation, embedded fonts,
+  description search, freshness filter, escaping and search latency).
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
   Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
   to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on
   push). `verify_deploy.py --local` and `verify_deploy.py --url
-  https://data-gov-sg-mirror.vercel.app` both pass 15/15 (see the README
+  https://data-gov-sg-mirror.vercel.app` both pass 16/16 (see the README
   Deploy section and `docs/ROADMAP.md` G5). There is no Vercel credential on
   this host; CLI deploys would need a link/token, Git pushes deploy by
   integration.

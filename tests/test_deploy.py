@@ -18,6 +18,7 @@ These tests run offline against the repository. They assert that:
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -29,10 +30,12 @@ import unittest
 
 from tests import helpers
 
-import verify_deploy  # noqa: E402  (helpers puts the repo root on sys.path)
+import build  # noqa: E402  (helpers puts the repo root on sys.path)
+import verify_deploy  # noqa: E402
 
 VERCEL_JSON = os.path.join(helpers.ROOT, "vercel.json")
 VERCELIGNORE = os.path.join(helpers.ROOT, ".vercelignore")
+ARCHIVE_NAV_RE = re.compile(r'<nav[^>]*\bid="archive-files"[^>]*>(.*?)</nav>', re.DOTALL)
 
 # vercel.json properties the schema allows and this project uses.
 ALLOWED_VERCEL_KEYS = {"$schema", "framework", "buildCommand", "installCommand",
@@ -134,6 +137,77 @@ class VercelConfigTests(unittest.TestCase):
         self.assertGreaterEqual(len(files), 10)
 
 
+class ArchiveFileListTests(unittest.TestCase):
+    """The footer's ``#archive-files`` list: derived from manifest.json, safe links."""
+
+    def setUp(self):
+        self.html = build.render_html(helpers.SNAPSHOT_DIR)
+        match = ARCHIVE_NAV_RE.search(self.html)
+        self.assertIsNotNone(match, "built page has no #archive-files list")
+        self.nav = match.group(1)
+        self.hrefs = re.findall(r'<a\s+href="([^"]+)"', self.nav)
+
+    def test_committed_build_lists_the_six_archive_files(self):
+        snap = helpers.SNAPSHOT_NAME
+        self.assertEqual(self.hrefs, [
+            "data/%s/manifest.json" % snap,
+            "data/%s/catalogue.json" % snap,
+            "data/%s/sources/gebiz_procurement.csv" % snap,
+            "data/%s/sources/government_fiscal_position.csv" % snap,
+            "data/%s/sources/government_total_expenditure.csv" % snap,
+            "data/%s/sources/sla_tender_results.csv" % snap,
+        ])
+        # Every link is relative (works from the repo checkout and the deploy root).
+        for href in self.hrefs:
+            self.assertRegex(href, r"^data/[0-9]{4}-[0-9]{2}-[0-9]{2}/[A-Za-z0-9_./-]+$")
+            self.assertNotIn("..", href)
+
+    def test_links_carry_the_manifest_record_counts(self):
+        manifest = helpers.snapshot()["manifest"]
+        text = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", self.nav)))
+        self.assertIn("Archive files (snapshot %s)." % helpers.SNAPSHOT_NAME, text)
+        self.assertIn("data/%s/manifest.json" % helpers.SNAPSHOT_NAME, self.hrefs)
+        self.assertIn("catalogue listing — %s records" % format(manifest["catalogue"]["records"], ","), text)
+        for key in sorted(manifest["sources"]):
+            info = manifest["sources"][key]
+            self.assertIn("data/%s/%s" % (helpers.SNAPSHOT_NAME, info["file"]), self.hrefs)
+            self.assertIn(
+                "%s — %s — %s records — dataset %s" % (
+                    info["title"], info["publisher"], format(info["records"], ","), info["datasetId"]),
+                text, key)
+
+    def test_hostile_manifest_paths_are_not_emitted(self):
+        for bad in ("../etc/passwd", "/etc/passwd", "sources/../../etc/passwd",
+                    "https://evil.example/x.csv", "sources/a b.csv", ""):
+            self.assertFalse(build.is_safe_archive_path(bad), bad)
+        self.assertTrue(build.is_safe_archive_path("sources/gebiz_procurement.csv"))
+
+        tmp = tempfile.mkdtemp(prefix="sg-gov-hostile-manifest-")
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        snap = helpers.make_fixture_snapshot(os.path.join(tmp, "2027-01-01"))
+        manifest_path = os.path.join(snap, "manifest.json")
+        with open(manifest_path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        manifest["catalogue"]["file"] = "../etc/passwd"
+        keys = sorted(manifest["sources"])
+        manifest["sources"][keys[0]]["file"] = "/etc/passwd"
+        manifest["sources"][keys[1]]["file"] = "sources/../../etc/passwd"
+        with open(manifest_path, "w", encoding="utf-8") as fh:
+            json.dump(manifest, fh)
+
+        html_text = build.render_html(snap)
+        match = ARCHIVE_NAV_RE.search(html_text)
+        self.assertIsNotNone(match)
+        nav = match.group(1)
+        hrefs = re.findall(r'<a\s+href="([^"]+)"', nav)
+        # manifest.json plus the two sources whose manifest paths stayed safe.
+        expected = ["data/2027-01-01/manifest.json"] + [
+            "data/2027-01-01/%s" % manifest["sources"][keys[i]]["file"] for i in (2, 3)]
+        self.assertEqual(hrefs, expected)
+        for forbidden in ("passwd", "/etc/", "..", "evil.example"):
+            self.assertNotIn(forbidden, nav)
+
+
 class StaticServeVerificationTests(unittest.TestCase):
     """Stage the upload set, serve it over HTTP and run verify_deploy's checks."""
 
@@ -151,12 +225,13 @@ class StaticServeVerificationTests(unittest.TestCase):
             checks = verify_deploy.run_http_checks(base_url, helpers.ROOT)
         failed = [c for c in checks if not c["ok"]]
         self.assertEqual(failed, [], "verify_deploy failures: %s" % json.dumps(failed, indent=1))
-        self.assertGreaterEqual(len(checks), 14)
+        self.assertGreaterEqual(len(checks), 15)
         names = " | ".join(c["name"] for c in checks)
         self.assertIn("served snapshot date is %s" % helpers.SNAPSHOT_NAME, names)
         self.assertIn("served dataset count matches the repo (5,628)", names)
         self.assertIn("archive catalogue.json", names)
         self.assertIn("archive sources/gebiz_procurement.csv", names)
+        self.assertIn("archive links in #archive-files resolve and match manifest sha256", names)
 
     def test_stale_page_is_flagged(self):
         index_path = os.path.join(self.staged, "index.html")
@@ -194,6 +269,7 @@ class StaticServeVerificationTests(unittest.TestCase):
             checks = verify_deploy.run_http_checks(base_url, helpers.ROOT)
         failed = self.failing(checks)
         self.assertIn("archive sources/sla_tender_results.csv", failed)
+        self.assertIn("archive links in #archive-files resolve and match manifest sha256", failed)
         # The explorer page is untouched.
         self.assertNotIn("served page is the repo build (sha256)", failed)
 
@@ -205,7 +281,7 @@ class StaticServeVerificationTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
         report = json.loads(proc.stdout)
         self.assertTrue(all(c["ok"] for c in report))
-        self.assertGreaterEqual(len(report), 14)
+        self.assertGreaterEqual(len(report), 15)
 
     def test_cli_url_mode_verifies_a_served_site(self):
         script = os.path.join(helpers.ROOT, "verify_deploy.py")
@@ -217,7 +293,7 @@ class StaticServeVerificationTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout[-2000:] + proc.stderr[-2000:])
         report = json.loads(proc.stdout)
         self.assertTrue(all(c["ok"] for c in report))
-        self.assertGreaterEqual(len(report), 14)
+        self.assertGreaterEqual(len(report), 15)
 
     def test_cli_url_mode_exits_1_on_a_stale_site(self):
         script = os.path.join(helpers.ROOT, "verify_deploy.py")

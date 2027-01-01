@@ -171,6 +171,13 @@ class ArchitectureDocTests(unittest.TestCase):
         self.assertIn("scheduled refresh", self.flat)
         self.assertIn("snapshots are kept", self.flat.lower())
 
+    def test_documents_footer_archive_file_list(self):
+        self.assertIn('id="archive-files"', self.template)
+        self.assertIn("#archive-files", self.flat)
+        self.assertIn("build.archive_files", self.flat)
+        self.assertIn("manifest.json", self.flat)
+        self.assertIn("catalogue.json", self.flat)
+
 
 class ReadmeDataDictionaryTests(unittest.TestCase):
     @classmethod
@@ -232,6 +239,18 @@ class InternalLinkTests(unittest.TestCase):
 
 
 class ReleaseDocsTests(unittest.TestCase):
+    def test_readme_documents_the_footer_archive_links(self):
+        readme = read("README.md")
+        open_it = readme.split("## Open it", 1)[1].split("\n---", 1)[0]
+        snap = helpers.SNAPSHOT_NAME
+        self.assertIn("Archive files (snapshot %s)" % snap, open_it)
+        self.assertIn("data/%s/manifest.json" % snap, open_it)
+        self.assertIn("https://data-gov-sg-mirror.vercel.app/data/%s/manifest.json" % snap, open_it)
+        self.assertIn("standalone copy of `index.html`", open_it)
+        flat = collapse(readme)
+        self.assertIn("`#archive-files`", flat)
+        self.assertIn("16/16", flat)
+
     def test_readme_records_the_live_deployment(self):
         readme = read("README.md")
         live = "https://data-gov-sg-mirror.vercel.app"
