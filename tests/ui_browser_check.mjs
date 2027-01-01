@@ -720,6 +720,224 @@ async function runFixture(page, expect, checks, obs) {
 }
 
 // ---------------------------------------------------------------------------
+// CSV export mode: drive #export, capture the exported CSV and write it out.
+//
+// The CSV itself is asserted in Python (tests/test_export.py) with the stdlib
+// csv parser — this mode only runs the page and hands the bytes back. The
+// Blob is captured by wrapping URL.createObjectURL / revokeObjectURL and
+// document.createElement("a"); a real download is also performed and compared
+// byte for byte, so the object URL is proven to survive revocation.
+
+const CSV_COLUMNS = ["title", "collection", "agency", "category", "date", "value",
+  "unit", "party", "reference", "note", "dataset_id", "description"];
+
+// RFC 4180 parser (quoted fields, doubled quotes, LF or CRLF, embedded newlines).
+function parseCsv(text) {
+  const records = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 2; continue; }
+        quoted = false; i += 1; continue;
+      }
+      field += ch; i += 1; continue;
+    }
+    if (ch === '"' && field === "") { quoted = true; i += 1; continue; }
+    if (ch === ",") { row.push(field); field = ""; i += 1; continue; }
+    if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i += 1;
+      row.push(field); field = "";
+      records.push(row); row = [];
+      i += 1; continue;
+    }
+    field += ch; i += 1;
+  }
+  if (field !== "" || row.length) { row.push(field); records.push(row); }
+  return records;
+}
+
+async function captureExport(page) {
+  return page.evaluate(`(async () => {
+    if (!window.__exportProbe) {
+      const origCreate = URL.createObjectURL.bind(URL);
+      const origRevoke = URL.revokeObjectURL.bind(URL);
+      const origCreateEl = document.createElement.bind(document);
+      window.__exportProbe = { calls: [], revokes: [], anchors: [] };
+      URL.createObjectURL = function (blob) {
+        const url = origCreate(blob);
+        window.__exportProbe.calls.push({ blob, url });
+        return url;
+      };
+      URL.revokeObjectURL = function (url) {
+        window.__exportProbe.revokes.push(url);
+        return origRevoke(url);
+      };
+      document.createElement = function (tag) {
+        const el = origCreateEl(tag);
+        if (String(tag).toLowerCase() === "a") window.__exportProbe.anchors.push(el);
+        return el;
+      };
+    }
+    const probe = window.__exportProbe;
+    const before = { calls: probe.calls.length, revokes: probe.revokes.length, anchors: probe.anchors.length };
+    const btn = document.getElementById("export");
+    if (!btn) return { missing: true };
+    const disabled = btn.disabled;
+    const button = { text: (btn.textContent || "").trim(), className: btn.className || "", type: btn.getAttribute("type") || "" };
+    const pinfo = document.getElementById("pinfo");
+    const row = btn.parentElement;
+    if (!disabled) btn.click();
+    const call = probe.calls.length > before.calls ? probe.calls[probe.calls.length - 1] : null;
+    const anchor = probe.anchors.length > before.anchors ? probe.anchors[probe.anchors.length - 1] : null;
+    let text = null;
+    let bom = null;
+    if (call) {
+      const buf = new Uint8Array(await call.blob.arrayBuffer());
+      bom = [buf[0], buf[1], buf[2]];
+      // ignoreBOM keeps the U+FEFF character in the string (Blob.text() strips it)
+      text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(buf);
+    }
+    return {
+      disabled, button, captured: !!call, text, bom,
+      url: call ? call.url : "",
+      blobType: call ? call.blob.type : "",
+      blobSize: call ? call.blob.size : 0,
+      revokes: probe.revokes.slice(before.revokes),
+      anchor: anchor ? { download: anchor.download, href: anchor.href, inDom: document.contains(anchor) } : null,
+      sameRowAsPinfo: !!(pinfo && row && pinfo.parentElement === row),
+      rowTag: row ? row.tagName : "",
+      rowClass: row ? row.className : "",
+    };
+  })()`);
+}
+
+function waitForDownload(dir, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    const done = names.filter((name) => !name.endsWith(".crdownload") && !name.startsWith("."));
+    if (done.length) return done.sort();
+    spawnSync("sleep", ["0.1"]);
+  }
+  return [];
+}
+
+async function runCsv(page, expect, checks, obs) {
+  await page.goto(pageUrl(process.argv[3]));
+  obs.cases = {};
+  await page.evaluate(`(() => {
+    const btn = document.getElementById("export");
+    window.__exportButton = btn ? {
+      exists: true,
+      text: (btn.textContent || "").trim(),
+      className: btn.className,
+      type: (btn.getAttribute("type") || ""),
+      disabled: btn.disabled,
+      ariaLabel: btn.getAttribute("aria-label") || "",
+      labelled: btn.labels ? btn.labels.length : 0,
+    } : { exists: false };
+    return true;
+  })()`);
+  const button = await page.evaluate(`window.__exportButton`);
+  obs.button = button;
+  checks.add("export button exists with text \"Export CSV\"", button.exists && button.text === "Export CSV", JSON.stringify(button));
+  checks.add("export button uses the kyt secondary small button classes",
+    button.exists && button.className.split(/\s+/).sort().join(" ") === "kyt-btn kyt-btn--secondary kyt-btn--sm",
+    button.className);
+  checks.add("export button is a real button element", button.exists && button.type === "button", button.type);
+
+  for (const c of expect.cases || []) {
+    await setFilters(page, c.filters || {});
+    const result = await captureExport(page);
+    if (c.out && result.text != null) fs.writeFileSync(c.out, result.text, "utf8");
+    const info = {
+      disabled: result.disabled, captured: result.captured, blobType: result.blobType,
+      blobSize: result.blobSize, revokes: result.revokes || [], url: result.url || "",
+      anchor: result.anchor || null, button: result.button || null,
+      sameRowAsPinfo: !!result.sameRowAsPinfo, rowTag: result.rowTag || "", rowClass: result.rowClass || "",
+      textLength: result.text ? result.text.length : 0,
+    };
+    obs.cases[c.name] = info;
+    const prefix = `export[${c.name}]: `;
+    checks.add(prefix + "button sits on the pager row with #pinfo",
+      info.sameRowAsPinfo && info.rowTag === "NAV" && /\bpager\b/.test(info.rowClass),
+      `${info.rowTag}.${info.rowClass}`);
+    if (c.expectDisabled) {
+      checks.add(prefix + "button disabled with 0 results", info.disabled === true && info.captured === false,
+        `disabled=${info.disabled} captured=${info.captured}`);
+      checks.add(prefix + "no blob and no revoke when disabled",
+        info.blobSize === 0 && info.revokes.length === 0, JSON.stringify(info.revokes));
+      continue;
+    }
+    checks.add(prefix + "button enabled", info.disabled === false, String(info.disabled));
+    checks.add(prefix + "Blob created with the text/csv type", info.captured === true &&
+      /^text\/csv/.test(info.blobType), info.blobType);
+    checks.add(prefix + "download filename", !!info.anchor && /^sg-gov-data-\d{4}-\d{2}-\d{2}-\d+rows\.csv$/.test(info.anchor.download),
+      info.anchor ? info.anchor.download : "no anchor");
+    if (c.expectFile && info.anchor) checks.equal(prefix + "download filename matches the result count", info.anchor.download, c.expectFile);
+    checks.add(prefix + "anchor href is the object URL", !!info.anchor && info.anchor.href === info.url,
+      `${info.anchor ? info.anchor.href : "none"} vs ${info.url}`);
+    checks.add(prefix + "temporary anchor removed from the DOM", !!info.anchor && info.anchor.inDom === false,
+      String(info.anchor ? info.anchor.inDom : "no anchor"));
+    checks.add(prefix + "object URL revoked afterwards",
+      info.revokes.length === 1 && info.revokes[0] === info.url, JSON.stringify(info.revokes));
+    const text = result.text || "";
+    checks.equal(prefix + "Blob bytes start with the UTF-8 BOM (EF BB BF)", result.bom, [0xef, 0xbb, 0xbf]);
+    checks.add(prefix + "CSV starts with U+FEFF", text.charCodeAt(0) === 0xfeff, "U+" + text.charCodeAt(0).toString(16));
+    const records = parseCsv(text.replace(/^\ufeff/, ""));
+    checks.equal(prefix + "header line", records.length ? records[0] : null, CSV_COLUMNS);
+    checks.equal(prefix + "header line is the first physical line",
+      text.replace(/^\ufeff/, "").split("\n")[0], CSV_COLUMNS.join(","));
+    checks.add(prefix + "records end with LF and no CR", text.endsWith("\n") && !text.includes("\r"),
+      "endsLF=" + text.endsWith("\n"));
+    checks.add(prefix + "every record has 12 columns",
+      records.every((r) => r.length === CSV_COLUMNS.length),
+      JSON.stringify(records.map((r) => r.length).slice(0, 5)));
+    if (c.expectRows != null) {
+      checks.equal(prefix + "data row count is the full filtered set (not 100)", records.length - 1, c.expectRows);
+    }
+  }
+
+  if (expect.download) {
+    const d = expect.download;
+    fs.mkdirSync(d.dir, { recursive: true });
+    await page.goto(pageUrl(process.argv[3]));
+    await page.send("Browser.setDownloadBehavior",
+      { behavior: "allow", downloadPath: d.dir, eventsEnabled: false });
+    await setFilters(page, d.filters || {});
+    await page.evaluate(`document.getElementById("export").click()`);
+    const files = waitForDownload(d.dir, 15000);
+    obs.download = { files };
+    checks.add("real download lands with the expected filename",
+      files.length === 1 && files[0] === d.expectFile, JSON.stringify(files));
+    if (files.length === 1) {
+      const bytes = fs.readFileSync(path.join(d.dir, files[0]));
+      fs.writeFileSync(d.out, bytes);
+      obs.download.bytes = bytes.length;
+      checks.add("downloaded file starts with the UTF-8 BOM bytes",
+        bytes.length > 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf,
+        bytes.slice(0, 3).toString("hex"));
+      const head = bytes.subarray(3).toString("utf8").split("\n")[0];
+      checks.equal("downloaded file header line", head, CSV_COLUMNS.join(","));
+      if (d.compareTo && fs.existsSync(d.compareTo)) {
+        const captured = fs.readFileSync(d.compareTo);
+        checks.equal("real download is byte-identical to the captured Blob text (object URL survived revocation)",
+          bytes.equals(captured), true);
+        checks.equal("real download byte size matches the captured Blob", bytes.length, captured.length);
+      }
+    }
+  }
+
+  checks.add("no console errors or uncaught exceptions", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
+// ---------------------------------------------------------------------------
 // mode "hash": shareable deep links — the URL hash mirrors filters, sort, page
 // ---------------------------------------------------------------------------
 
@@ -1022,14 +1240,46 @@ async function runHash(page, expect, checks, obs) {
     checks.add(`validation: ${bad} keeps the default count`, st.matching === expect.initialMatching, String(st.matching));
   }
 
+  // -- cross-feature: a literal deep link exports as-is ------------------------
+  // Open a hand-typed hash (no filter controls touched), click #export, and
+  // assert the CSV has exactly the hash-filtered rows, in the hash sort order,
+  // not the whole archive and not just the 100 rendered rows.
+  const cross = expect.crossExport;
+  await page.navigate("about:blank");
+  await page.goto(hashUrl(cross.hash));
+  const crossState = await page.evaluate(READ_HASH_STATE);
+  const crossExport = await captureExport(page);
+  const crossRecords = parseCsv((crossExport.text || "").replace(/^\ufeff/, ""));
+  obs.crossExport = {
+    hash: cross.hash, matching: crossState.matching,
+    rows: Math.max(0, crossRecords.length - 1),
+    firstTitle: crossRecords[1] ? crossRecords[1][0] : null,
+    download: crossExport.anchor ? crossExport.anchor.download : null,
+  };
+  checks.equal("cross: literal deep link renders the expected matching count",
+    crossState.matching, cross.rows);
+  checks.add("cross: deep link matches more than one page (not just the 100 rendered rows)",
+    cross.rows > 100 && crossRecords.length - 1 > 100, String(crossRecords.length - 1));
+  checks.equal("cross: exported CSV row count equals the hash-filtered result set (not the unfiltered archive)",
+    crossRecords.length - 1, cross.rows);
+  checks.add("cross: exported CSV row count is not the unfiltered archive total",
+    crossRecords.length - 1 !== expect.initialMatching,
+    (crossRecords.length - 1) + " vs " + expect.initialMatching);
+  checks.equal("cross: first exported row is the first row of the hash-filtered set",
+    crossRecords[1] ? crossRecords[1][0] : null, cross.firstTitle);
+  checks.add("cross: export filename carries the hash-filtered row count",
+    !!crossExport.anchor &&
+      crossExport.anchor.download === "sg-gov-data-" + expect.meta.snapshot + "-" + cross.rows + "rows.csv",
+    crossExport.anchor ? crossExport.anchor.download : "no anchor");
+
   checks.add("no console errors or uncaught exceptions (hash mode)", page.consoleErrors.length === 0,
     page.consoleErrors.join(" || "));
 }
 
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "csv", "hash"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|csv|hash> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1053,6 +1303,8 @@ async function main() {
     const observations = {};
     if (mode === "full") {
       await runFull(page, expect, checks, observations);
+    } else if (mode === "csv") {
+      await runCsv(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
     } else {

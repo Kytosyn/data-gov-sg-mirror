@@ -542,6 +542,18 @@ def hash_ui_expectations() -> dict:
     assert parent_rows["total"] == 771, parent_rows["total"]
     assert parent_first["parent"] == parent and parent_first["agency"] != parent
 
+    # Cross-feature: a literal deep link exported as-is. `#kind=contract&sort=value-desc`
+    # matches every contract award (>100 rows, so the CSV proves it exports all
+    # pages of the hash-filtered set, not the 100 rendered rows and not the
+    # unfiltered archive). The first title must be safe for CSV (no formula lead).
+    contracts_desc = expected_value_desc(expected_filter(kind="contract")["rows"])
+    cross_hash = "kind=contract&sort=value-desc"
+    cross_first = contracts_desc[0]["title"]
+    assert len(contracts_desc) == 17825, len(contracts_desc)
+    assert len(contracts_desc) > 100
+    assert cross_first[:1] not in "=+-@", cross_first
+    assert len(set(r["title"] for r in contracts_desc)) > 0
+
     return {
         "meta": meta,
         "initialMatching": total,
@@ -560,5 +572,10 @@ def hash_ui_expectations() -> dict:
         "parent": parent,
         "parentFinance": parent_rows["total"],
         "parentFirstAgency": parent_first["agency"],
+        "crossExport": {
+            "hash": cross_hash,
+            "rows": len(contracts_desc),
+            "firstTitle": cross_first,
+        },
     }
 
