@@ -76,6 +76,7 @@ __STYLE__
       </div>
     </div>
     <div class="stats" id="stats" role="status" aria-live="polite" aria-atomic="true"></div>
+    <p class="kyt-caption sgd-alias" id="aliasnote" role="status" aria-live="polite"></p>
   </div>
 </header>
 <main class="sgd-main">
@@ -289,11 +290,57 @@ __PAYLOAD__
   var DEFAULT_SORT = "date-desc";
   var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
 
-  var state = { page: 0, rows: [], hash: null };
+  var state = { page: 0, rows: [], hash: null, alias: null };
+
+  // ---- Agency acronym aliases ---------------------------------------------
+  // ALIAS (embedded by build.py from AGENCY_ALIASES) maps a lower-cased,
+  // punctuation-free acronym to [acronym, agency strings present in the
+  // snapshot]. A query token equal to a key matches the alias's agency rows
+  // instead of the raw haystack text; every other token keeps the substring
+  // search. Matching is exact, never substring: "pub" no longer drowns in
+  // "public". The whole query is tried first, so a spaced acronym ("a star")
+  // resolves like "a*star" and "astar".
+  function aliasKey(text) {
+    return String(text == null ? "" : text).toLowerCase().replace(/[\s*.\-]+/g, "");
+  }
+
+  function resolveAlias(text) {
+    var key = aliasKey(text);
+    if (!key || !Object.prototype.hasOwnProperty.call(ALIAS, key)) return null;
+    return ALIAS[key];
+  }
+
+  // Query text -> { terms: [{ raw, alias }], alias: [acronym, targets] | null }.
+  // alias is set only for a single-term query: that is the case that restricts
+  // the result to one agency and shows the notice.
+  function queryTokens(raw) {
+    var text = String(raw == null ? "" : raw).toLowerCase().trim();
+    if (!text) return { terms: [], alias: null };
+    var whole = resolveAlias(text);
+    if (whole) return { terms: [{ raw: text, alias: whole }], alias: whole };
+    var terms = text.split(/\s+/).filter(Boolean).map(function (t) {
+      return { raw: t, alias: resolveAlias(t) };
+    });
+    return { terms: terms, alias: terms.length === 1 ? terms[0].alias : null };
+  }
+
+  // Notice text for an alias: "Agency: Public Utilities Board (PUB)". The
+  // acronym is not repeated when the agency string already ends with it
+  // ("Competition and Consumer Commission of Singapore (CCCS)").
+  function aliasNotice(alias) {
+    if (!alias) return "";
+    var shown = alias[1].join(" / ");
+    var tail = "(" + alias[0] + ")";
+    var flat = shown.replace(/\s+/g, " ").toLowerCase();
+    if (flat.slice(-tail.length) === tail.toLowerCase()) return "Agency: " + shown;
+    return "Agency: " + shown + " " + tail;
+  }
 
   function filters() {
+    var search = queryTokens($("q").value);
     return {
-      q: $("q").value.toLowerCase().trim().split(/\s+/).filter(Boolean),
+      q: search.terms,
+      alias: search.alias,
       kind: $("kind").value,
       agency: $("agency").value,
       cat: $("cat").value,
@@ -473,12 +520,19 @@ __PAYLOAD__
       }
       var ok = true;
       for (var t = 0; t < f.q.length; t++) {
-        if (r.hay.indexOf(f.q[t]) === -1) { ok = false; break; }
+        var term = f.q[t];
+        if (term.alias) {
+          // acronym token: the row's agency must be one of the alias targets
+          if (term.alias[1].indexOf(r.agency) === -1) { ok = false; break; }
+        } else if (r.hay.indexOf(term.raw) === -1) {
+          ok = false; break;
+        }
       }
       if (ok) out.push(r);
     }
     out.sort(function (a, b) { return compare(a, b, f.sort); });
     state.rows = out;
+    state.alias = f.alias;
   }
 
   // A filter or sort change from the user: restart at the first page, render,
@@ -527,6 +581,11 @@ __PAYLOAD__
       '<span class="stat"><b>' + counts.budget.toLocaleString() + "</b> budget lines</span>" +
       '<span class="stat"><b>' + seen.size.toLocaleString() + "</b> agencies</span>" +
       '<span class="stat"><b>' + META.records.toLocaleString() + "</b> records in archive</span>";
+
+    // Acronym notice (plain text, its own polite live region): shown only while
+    // the search is a single agency acronym, cleared by the next keystroke when
+    // the query no longer resolves to an alias.
+    $("aliasnote").textContent = aliasNotice(state.alias);
 
     if (out.length) {
       $("pinfo").textContent = "Showing " + (start + 1).toLocaleString() + "–" +

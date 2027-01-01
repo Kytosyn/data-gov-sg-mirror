@@ -76,6 +76,21 @@ class HeadlessBrowserTests(unittest.TestCase):
         self.assert_ui_ok(result)
         self.assertGreaterEqual(len(result["checks"]), 45)
 
+    def test_agency_acronym_queries_resolve_to_the_agencys_rows(self):
+        """MOH / A*STAR / PUB / HDB restrict to the agency's rows and show a notice."""
+        expect = helpers.alias_ui_expectations()
+        result = self.run_ui("alias", helpers.INDEX_PATH, expect)
+        self.assert_ui_ok(result)
+        self.assertGreaterEqual(len(result["checks"]), 70)
+        observations = result.get("observations", {})
+        cases = observations.get("cases", {})
+        self.assertEqual(cases["moh"]["matching"], 444)
+        self.assertEqual(cases["astar"]["matching"], 937)
+        self.assertEqual(cases["pub"]["matching"], 762)
+        self.assertEqual(cases["hdb"]["matching"], 1268)
+        self.assertEqual(cases["cleaning"]["matching"], 184)
+        self.assertEqual(cases["cleaning"]["notice"], "")
+
     def test_hostile_strings_are_escaped_in_the_browser(self):
         base = tempfile.mkdtemp(prefix="sg-gov-hostile-", dir=self.tmp)
         snap = helpers.make_hostile_snapshot(base)

@@ -50,6 +50,14 @@ body { margin: 0; }
 .stat--primary { border-color: var(--kyt-accent-border); background: var(--kyt-accent-soft); }
 .stat--primary b { color: var(--kyt-accent-text); }
 
+/* Agency acronym notice: plain text set with textContent; empty = hidden. */
+.sgd-alias {
+  margin: var(--kyt-space-2) 0 0;
+  color: var(--kyt-accent-text);
+  font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line);
+}
+.sgd-alias:empty { display: none; }
+
 /* ---------- Results ---------- */
 .sgd-main { flex: 1; padding: var(--kyt-space-4) var(--kyt-space-5) var(--kyt-space-5); }
 .sgd-table-wrap { overflow-x: auto; }

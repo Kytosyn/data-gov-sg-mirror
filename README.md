@@ -68,6 +68,104 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 
 ---
 
+## Search
+
+One search box covers all four collections at once. Every whitespace-separated
+term must match (case-insensitive substring) anywhere in `title`, `agency`,
+`category`, `party`, `ref`, `note` or the dataset `description` (see the
+[data dictionary](#data-dictionary)); the filters narrow the result further.
+
+### Agency acronyms
+
+Business-development shorthand is understood too: a query that is a single
+agency acronym resolves to that agency's rows instead of substring-matching the
+row text. `pub` returns the 762 Public Utilities Board rows (not the 2,369 rows
+where the substring "pub" turns up, mostly inside "public"), `lta` the 807 Land
+Transport Authority rows (not the 3,675 that mention "lta"), `hdb` 1,268 Housing
+and Development Board rows, `astar` 937 Agency for Science, Technology and
+Research rows and `moh` all 444 Ministry of Health-Ministry Headquarter rows.
+
+- **Token-level and exact, never substring.** The query token is lower-cased and
+  punctuation (`*`, `.`, `-`) and spaces are stripped, so `MOH`, `moh.` and `Moh`
+  resolve identically, and `A*STAR` / `a star` behave like `astar`.
+- **A single-acronym query restricts** the result to that agency and shows a
+  short notice in the result status line — `Agency: Public Utilities Board
+  (PUB)` — plain text via `textContent` in a polite `aria-live` status element
+  (`#aliasnote`); the next keystroke clears it because the query is no longer
+  an acronym.
+- **Multi-token queries stay ANDed**: in `nea cleaning` the acronym term
+  restricts to the National Environment Agency and `cleaning` is still a
+  substring match. The notice is reserved for single-acronym queries.
+- **Everything else is unchanged**: a query that is not an acronym key keeps
+  the plain substring search, so `cleaning` still returns the same 184 rows.
+
+The alias table is `AGENCY_ALIASES` in [`build.py`](build.py), embedded into the
+page payload as `const ALIAS` (no new dependency). It is curated by hand, never
+derived: every target is an exact agency string that exists in the snapshot —
+the ministry's own headquarter string where the snapshot uses one, otherwise the
+agency string carrying most of that agency's rows. Named sub-units (divisions,
+schools, councils) are separate agency strings and stay reachable through the
+Agency filter. `tests/test_aliases.py` asserts the targets exist in the
+snapshot.
+
+| Acronym | Snapshot agency string |
+|---|---|
+| ACRA | Accounting and Corporate Regulatory Authority |
+| AGC | Attorney-General's Chambers |
+| A*STAR | Agency for Science, Technology and Research |
+| BCA | Building and Construction Authority |
+| CAAS | Civil Aviation Authority of Singapore |
+| CCCS | Competition and Consumer Commission of Singapore (CCCS) |
+| CPF | Central Provident Fund Board |
+| DSTA | Defence Science and Technology Agency |
+| EDB | Economic Development Board |
+| EMA | Energy Market Authority of Singapore |
+| GovTech | Government Technology Agency  (GovTech) |
+| GRA | Gambling Regulatory Authority of Singapore (GRA) |
+| HDB | Housing and Development Board |
+| HPB | Health Promotion Board |
+| HSA | Health Sciences Authority |
+| HTX | Home Team Science and Technology Agency |
+| IMDA | Info-communications Media Development Authority |
+| IPOS | Intellectual Property Office of Singapore |
+| IRAS | Inland Revenue Authority of Singapore |
+| ITE | Institute of Technical Education |
+| JTC | Jurong Town Corporation |
+| LTA | Land Transport Authority |
+| MAS | Monetary Authority of Singapore |
+| MCCY | Ministry of Culture, Community and Youth - Ministry Headquarter |
+| MDDI | Ministry of Digital Development and Information |
+| MFA | Ministry of Foreign Affairs |
+| MHA | Ministry of Home Affairs - Ministry Headquarter 1 |
+| MINDEF | Ministry of Defence |
+| MINLAW | Ministry of Law-Ministry Headquarter |
+| MND | Ministry of National Development-Ministry Headquarter |
+| MOE | Ministry of Education |
+| MOF | Ministry of Finance |
+| MOH | Ministry of Health-Ministry Headquarter |
+| MOM | Ministry of Manpower |
+| MOT | Ministry of Transport - Ministry Headquarter |
+| MPA | Maritime and Port Authority of Singapore |
+| MSF | Ministry of Social and Family Development - Ministry Headquarter |
+| MTI | Ministry of Trade & Industry-Ministry Headquarter |
+| NEA | National Environment Agency |
+| NHB | National Heritage Board |
+| NLB | National Library Board |
+| NPB | National Parks Board |
+| NUS | National University of Singapore |
+| PMO | Prime Minister's Office-Ministry Headquarter |
+| PUB | Public Utilities Board |
+| SFA | Singapore Food Agency |
+| SLA | Singapore Land Authority |
+| SPF | Singapore Police Force |
+| SSG | SkillsFuture Singapore |
+| STB | Singapore Tourism Board |
+| URA | Urban Redevelopment Authority |
+| WSG | Workforce Singapore |
+| YRS | Yellow Ribbon Singapore |
+
+---
+
 ## What's better than data.gov.sg
 
 | Feature | data.gov.sg | This archive |
@@ -78,6 +176,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Filter contracts by agency / category / date / SGD value | — | ✅ |
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
+| Search agency acronyms | — | ✅ `MOH`, `HDB`, `A*STAR`, `PUB` resolve to the agency's rows |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
@@ -92,6 +191,13 @@ Two row shapes share one table. The **Field** column is the canonical name; the
 raw archive files in `data/2027-01-01/` keep the publisher's field names, and
 the explorer embeds each row compactly in `index.html` (see
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the pipeline).
+
+**Agency acronyms.** Acronyms are not a column: they are resolved through the
+alias table `AGENCY_ALIASES` in [`build.py`](build.py), embedded in the page
+payload as `const ALIAS` (key → `[acronym, agency strings]`). A query token that
+is an alias key matches a row when the row's `agency` field is one of the
+alias's exact `agency` strings — see [Agency acronyms](#search) and
+`tests/test_aliases.py`.
 
 ### Dataset rows (5,628 — one per data.gov.sg dataset)
 
@@ -388,6 +494,12 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   `replaceState` on filter/sort input and `pushState` on paging,
   `hashchange`/`popstate` restore, the validation rules and the README /
   ARCHITECTURE documentation of all of it.
+- `tests/test_aliases.py` — the agency acronym alias table: every target is a
+  snapshot agency string that carries rows, keys are lower-case, sorted and
+  deduplicated, `MOH` / `moh.` / `Moh` resolve identically to the 444 Ministry
+  of Health rows, non-alias queries keep the substring counts (`cleaning`
+  184), the notice is plain text in a polite `aria-live` status element, and
+  README / ARCHITECTURE document the table.
 - `tests/test_polish.py` — the stage-5 acceptance checks: design-system copies
   against the sha256 manifest, WOFF2-only fonts embedded as data URIs, zero
   colour literals in the product stylesheet, every `var(--kyt-*)` and `kyt-*`

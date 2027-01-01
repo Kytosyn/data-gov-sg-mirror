@@ -74,6 +74,91 @@ _CATEGORY_PATTERNS = [(name, re.compile(pattern, re.IGNORECASE)) for name, patte
 OTHER_CATEGORY = "Others"
 SLA_CATEGORY = "State property"
 
+# ---------------------------------------------------------------------------
+# Agency acronym aliases.
+#
+# Business-development users type acronyms (MOH, HDB, A*STAR, PUB) that never
+# appear in the agency strings, while as substrings ("pub", "lta") they match
+# hundreds of unrelated rows. Each entry maps a lower-case alias key to
+# (acronym shown in the notice, exact agency string(s) as they appear in the
+# snapshot). The explorer matches a query token exactly against these keys
+# (lower-cased, punctuation and spaces stripped) and then restricts the result
+# to the alias's agency strings instead of substring-searching the row text.
+#
+# Curated, not derived: every target must be an agency string that exists in
+# the snapshot (asserted by tests/test_aliases.py — do not invent agencies).
+# The target is the agency's own string in the snapshot: its ministry /
+# headquarter string where the snapshot uses one ("…-Ministry Headquarter"),
+# otherwise the agency string carrying most of its rows; named sub-units
+# (divisions, schools, councils) are separate strings and stay reachable
+# through the Agency filter.
+AGENCY_ALIASES = {
+    "acra": ("ACRA", ["Accounting and Corporate Regulatory Authority"]),
+    "agc": ("AGC", ["Attorney-General's Chambers"]),
+    "astar": ("A*STAR", ["Agency for Science, Technology and Research"]),
+    "bca": ("BCA", ["Building and Construction Authority"]),
+    "caas": ("CAAS", ["Civil Aviation Authority of Singapore"]),
+    "cccs": ("CCCS", ["Competition and Consumer Commission of Singapore (CCCS)"]),
+    "cpf": ("CPF", ["Central Provident Fund Board"]),
+    "dsta": ("DSTA", ["Defence Science and Technology Agency"]),
+    "edb": ("EDB", ["Economic Development Board"]),
+    "ema": ("EMA", ["Energy Market Authority of Singapore"]),
+    "govtech": ("GovTech", ["Government Technology Agency  (GovTech)"]),
+    "gra": ("GRA", ["Gambling Regulatory Authority of Singapore (GRA)"]),
+    "hdb": ("HDB", ["Housing and Development Board"]),
+    "hpb": ("HPB", ["Health Promotion Board"]),
+    "hsa": ("HSA", ["Health Sciences Authority"]),
+    "htx": ("HTX", ["Home Team Science and Technology Agency"]),
+    "imda": ("IMDA", ["Info-communications Media Development Authority"]),
+    "ipos": ("IPOS", ["Intellectual Property Office of Singapore"]),
+    "iras": ("IRAS", ["Inland Revenue Authority of Singapore"]),
+    "ite": ("ITE", ["Institute of Technical Education"]),
+    "jtc": ("JTC", ["Jurong Town Corporation"]),
+    "lta": ("LTA", ["Land Transport Authority"]),
+    "mas": ("MAS", ["Monetary Authority of Singapore"]),
+    "mccy": ("MCCY", ["Ministry of Culture, Community and Youth - Ministry Headquarter"]),
+    "mddi": ("MDDI", ["Ministry of Digital Development and Information"]),
+    "mfa": ("MFA", ["Ministry of Foreign Affairs"]),
+    "mha": ("MHA", ["Ministry of Home Affairs - Ministry Headquarter 1"]),
+    "mindef": ("MINDEF", ["Ministry of Defence"]),
+    "minlaw": ("MINLAW", ["Ministry of Law-Ministry Headquarter"]),
+    "mnd": ("MND", ["Ministry of National Development-Ministry Headquarter"]),
+    "moe": ("MOE", ["Ministry of Education"]),
+    "mof": ("MOF", ["Ministry of Finance"]),
+    "moh": ("MOH", ["Ministry of Health-Ministry Headquarter"]),
+    "mom": ("MOM", ["Ministry of Manpower"]),
+    "mot": ("MOT", ["Ministry of Transport - Ministry Headquarter"]),
+    "mpa": ("MPA", ["Maritime and Port Authority of Singapore"]),
+    "msf": ("MSF", ["Ministry of Social and Family Development - Ministry Headquarter"]),
+    "mti": ("MTI", ["Ministry of Trade & Industry-Ministry Headquarter"]),
+    "nea": ("NEA", ["National Environment Agency"]),
+    "nhb": ("NHB", ["National Heritage Board"]),
+    "nlb": ("NLB", ["National Library Board"]),
+    "npb": ("NPB", ["National Parks Board"]),
+    "nus": ("NUS", ["National University of Singapore"]),
+    "pmo": ("PMO", ["Prime Minister's Office-Ministry Headquarter"]),
+    "pub": ("PUB", ["Public Utilities Board"]),
+    "sfa": ("SFA", ["Singapore Food Agency"]),
+    "sla": ("SLA", ["Singapore Land Authority"]),
+    "spf": ("SPF", ["Singapore Police Force"]),
+    "ssg": ("SSG", ["SkillsFuture Singapore"]),
+    "stb": ("STB", ["Singapore Tourism Board"]),
+    "ura": ("URA", ["Urban Redevelopment Authority"]),
+    "wsg": ("WSG", ["Workforce Singapore"]),
+    "yrs": ("YRS", ["Yellow Ribbon Singapore"]),
+}
+
+
+def encode_aliases() -> dict:
+    """The alias table as embedded in the page payload: key -> [acronym, targets].
+
+    Keys are emitted in sorted order so the payload is deterministic.
+    """
+    return {
+        key: [AGENCY_ALIASES[key][0], list(AGENCY_ALIASES[key][1])]
+        for key in sorted(AGENCY_ALIASES)
+    }
+
 
 def classify_procurement(text: str) -> str:
     """First matching keyword group, else 'Others' (see CATEGORY_RULES)."""
@@ -378,6 +463,7 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
     return {
         "META": meta,
         "AG": agencies,
+        "ALIAS": encode_aliases(),
         "CAT": categories,
         "NOTE": notes,
         "UNITS": UNITS,
@@ -487,7 +573,7 @@ def render_html(snapshot_dir: str) -> str:
 
     block = "\n".join(
         f"const {name} = {js_json(payload[name])};"
-        for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R")
+        for name in ("META", "AG", "ALIAS", "CAT", "NOTE", "UNITS", "KINDS", "D", "R")
     )
 
     html = (template

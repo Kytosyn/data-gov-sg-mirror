@@ -992,10 +992,92 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+async function runAlias(page, expect, checks, obs) {
+  // Agency acronym aliases: a single-token query that is an acronym restricts
+  // the result to the agency's rows and shows "Agency: … (ACRONYM)" in the
+  // polite status line; every other query keeps the substring search.
+  await page.goto(pageUrl(process.argv[3]));
+  const READ = `(() => {
+    const note = document.getElementById("aliasnote");
+    const rows = Array.from(document.querySelectorAll("#rows tr"));
+    return {
+      matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+      pinfo: document.getElementById("pinfo").textContent,
+      notice: note ? note.textContent : null,
+      noticeLive: note ? (note.getAttribute("aria-live") || "") : "",
+      noticeRole: note ? (note.getAttribute("role") || "") : "",
+      noticeDisplay: note ? getComputedStyle(note).display : "",
+      noticeChildren: note ? note.children.length : -1,
+      agencyCells: rows.map((tr) => (tr.children.length >= 3 ? tr.children[2].textContent.trim() : null)),
+    };
+  })()`;
+
+  const blank = await page.evaluate(READ);
+  obs.blank = { notice: blank.notice, noticeDisplay: blank.noticeDisplay };
+  checks.add("alias: default view shows no agency notice",
+    blank.notice === "" && blank.noticeDisplay === "none", blank.notice + "/" + blank.noticeDisplay);
+  checks.equal("alias: default view keeps the whole archive count", blank.matching, expect.initialMatching);
+
+  obs.cases = {};
+  for (const c of expect.cases) {
+    await setFilters(page, { q: c.q });
+    const state = await page.evaluate(READ);
+    obs.cases[c.name] = { matching: state.matching, notice: state.notice, pinfo: state.pinfo };
+    const prefix = `alias(${c.q}): `;
+    checks.add(prefix + "matching count", state.matching === c.total,
+      `${state.matching} vs ${c.total} | ${state.pinfo}`);
+    checks.equal(prefix + "agency notice", state.notice, c.notice);
+    checks.add(prefix + "notice is a polite live status region",
+      state.noticeLive === "polite" && state.noticeRole === "status", state.noticeLive + "/" + state.noticeRole);
+    checks.add(prefix + "notice visibility follows the acronym",
+      c.notice === "" ? state.noticeDisplay === "none" : state.noticeDisplay !== "none",
+      state.noticeDisplay);
+    checks.add(prefix + "notice is plain text (no injected markup)", state.noticeChildren === 0,
+      String(state.noticeChildren));
+    if (c.targets.length) {
+      const outside = state.agencyCells.filter((a) => !c.targets.includes(a));
+      checks.add(prefix + "every rendered row is one of the acronym's agencies", outside.length === 0,
+        `rows=${state.agencyCells.length} targets=${JSON.stringify(c.targets)} outside=${JSON.stringify(outside.slice(0, 3))}`);
+    }
+  }
+
+  // Typing one more character turns the acronym back into a plain substring:
+  // the notice clears (the restriction is gone with it).
+  await setFilters(page, { q: "moh" });
+  const acronym = await page.evaluate(READ);
+  await page.evaluate(`(() => {
+    const q = document.getElementById("q");
+    q.value = "mohx";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  const typed = await page.evaluate(READ);
+  obs.cleared = { before: acronym.notice, after: typed.notice, pinfo: typed.pinfo };
+  checks.add("alias: typing past the acronym clears the notice",
+    acronym.notice !== "" && typed.notice === "" && typed.noticeDisplay === "none",
+    JSON.stringify(obs.cleared));
+
+  // "public" is not an alias key: it keeps the substring search and no notice,
+  // which is why "pub" as an acronym must not be allowed to match it.
+  await setFilters(page, { q: "pub" });
+  const pub = await page.evaluate(READ);
+  await setFilters(page, { q: "public" });
+  const publicRows = await page.evaluate(READ);
+  obs.pub = { alias: pub.matching, notice: pub.notice, substring: publicRows.matching };
+  checks.add("alias: 'pub' no longer drowns in 'public'",
+    pub.matching === 762 && pub.matching < publicRows.matching &&
+    pub.notice === "Agency: Public Utilities Board (PUB)",
+    JSON.stringify(obs.pub));
+  checks.add("alias: non-acronym 'public' has no notice", publicRows.notice === "", publicRows.notice);
+
+  checks.add("no console errors or uncaught exceptions (alias mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "alias"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|alias> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1103,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "alias") {
+      await runAlias(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }

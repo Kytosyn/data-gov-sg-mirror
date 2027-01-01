@@ -801,6 +801,14 @@ body { margin: 0; }
 .stat--primary { border-color: var(--kyt-accent-border); background: var(--kyt-accent-soft); }
 .stat--primary b { color: var(--kyt-accent-text); }
 
+/* Agency acronym notice: plain text set with textContent; empty = hidden. */
+.sgd-alias {
+  margin: var(--kyt-space-2) 0 0;
+  color: var(--kyt-accent-text);
+  font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line);
+}
+.sgd-alias:empty { display: none; }
+
 /* ---------- Results ---------- */
 .sgd-main { flex: 1; padding: var(--kyt-space-4) var(--kyt-space-5) var(--kyt-space-5); }
 .sgd-table-wrap { overflow-x: auto; }
@@ -923,6 +931,7 @@ body { margin: 0; }
       </div>
     </div>
     <div class="stats" id="stats" role="status" aria-live="polite" aria-atomic="true"></div>
+    <p class="kyt-caption sgd-alias" id="aliasnote" role="status" aria-live="polite"></p>
   </div>
 </header>
 <main class="sgd-main">
@@ -962,6 +971,7 @@ body { margin: 0; }
 <script>
 const META = {"agencies":150,"byKind":{"budget":1560,"contract":17825,"dataset":5628,"tender":1228},"catalogueSha256":"2062ed8813e57b3280edec3d85ac506c07f61b04eb21d52247fb2847d97fc8f6","categories":22,"datasets":5628,"licence":"Singapore Open Data Licence version 1.0","licenceUrl":"https://data.gov.sg/open-data-licence","records":20613,"snapshot":"2027-01-01","sources":[{"datasetId":"d_acde1106003906a75c3fa052592f2fcb","key":"gebiz_procurement","pageUrl":"https://data.gov.sg/datasets/d_acde1106003906a75c3fa052592f2fcb/view","publisher":"Ministry of Finance","records":18464,"title":"Government Procurement via GeBIZ"},{"datasetId":"d_2057d332317dd0d045e392fe4e9aca57","key":"sla_tender_results","pageUrl":"https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view","publisher":"Singapore Land Authority","records":589,"title":"SLA Tender and Bidding Results Information"},{"datasetId":"d_00f95040967791729d51bd7cd6af2355","key":"government_total_expenditure","pageUrl":"https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view","publisher":"Ministry of Finance","records":1200,"title":"Government Total Expenditure"},{"datasetId":"d_0f0800a6b2b4b391daffcd88b2cc97fd","key":"government_fiscal_position","pageUrl":"https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view","publisher":"Ministry of Finance","records":360,"title":"Government Fiscal Position"}]};
 const AG = ["Accounting And Corporate Regulatory Authority","Accounting and Corporate Regulatory Authority","Agency For Science, Technology and Research","Agency for Science, Technology and Research","Anglo-Chinese School (Independent)","Assumption Pathway School","Attorney-General's Chambers","Auditor-General's Office","Board of Architects","Building and Construction Authority","Central Narcotics Bureau","Central Provident Fund Board","Civil Aviation Authority of Singapore","Civil Service College","Communicable Diseases Agency","Competition and Consumer Commission of Singapore","Competition and Consumer Commission of Singapore (CCCS)","Council For Estate Agencies","Council for Estate Agencies","Defence Science and Technology Agency","Early Childhood Development Agency","Economic Development Board","Elections Department","Energy Market Authority","Energy Market Authority of Singapore","Enterprise Singapore","Gambling Regulatory Authority of Singapore (GRA)","Government Technology Agency","Government Technology Agency  (GovTech)","Health Promotion Board","Health Sciences Authority","Home Team Science and Technology Agency","Hotels Licensing Board","Housing & Development Board","Housing and Development Board","Hwa Chong Institution","ISEAS - Yusof Ishak Institute","Immigration and Checkpoints Authority","Info-communications Media Development Authority","Info-communications Media Development Authority - MDA","Inland Revenue Authority of Singapore","Institute of Technical Education","Intellectual Property Office of Singapore","Istana","JTC Corporation","Judiciary, State Courts","Judiciary-State Courts","Judiciary-Supreme Court","Jurong Town Corporation","Land Transport Authority","Majlis Ugama Islam Singapura","Maritime and Port Authority of Singapore","Methodist Girls' School (Secondary)","Ministry of Culture, Community and Youth","Ministry of Culture, Community and Youth - Ministry Headquarter","Ministry of Culture, Community and Youth - National Youth Council","Ministry of Defence","Ministry of Digital Development and Information","Ministry of Education","Ministry of Education - Schools","Ministry of Finance","Ministry of Finance - Singapore Customs","Ministry of Finance - Vital","Ministry of Finance-Accountant-General's Department","Ministry of Finance-Ministry Headquarter","Ministry of Foreign Affairs","Ministry of Health","Ministry of Health-Ministry Headquarter","Ministry of Home Affairs","Ministry of Home Affairs - Ministry Headquarter 1","Ministry of Home Affairs-Ministry Headquarter","Ministry of Law","Ministry of Law-Ministry Headquarter","Ministry of Manpower","Ministry of Manpower - Foreign Manpower Management Division","Ministry of Manpower - Occupational Safety & Health Division","Ministry of Manpower - Work Pass Division","Ministry of Manpower-Information Systems & Technology Department","Ministry of Manpower-Ministry Headquarter","Ministry of National Development-Ministry Headquarter","Ministry of Social and Family Development","Ministry of Social and Family Development - Ministry Headquarter","Ministry of Sustainability and the Environment","Ministry of Trade & Industry-Department of Statistics","Ministry of Trade & Industry-Ministry Headquarter","Ministry of Transport","Ministry of Transport - Ministry Headquarter","Monetary Authority of Singapore","Nanyang Polytechnic","National Arts Council","National Council of Social Service","National Environment Agency","National Environment Agency - ENV19","National Heritage Board","National Library Board","National Parks Board","National Research Foundation","National University of Singapore","Ngee Ann Polytechnic","Northlight School","Open Government Products","PUB, Singapore's national water agency","Parliament","People's Association","Personal Data Protection Commission","Precision Health Research, Singapore","Prime Minister's Office - National Research Foundation","Prime Minister's Office - National Security Co-ordination Secretariat","Prime Minister's Office - Public Sector Science & Technology Policy & Plans Office","Prime Minister's Office - Smart Nation and Digital Government Office","Prime Minister's Office - Strategy Group","Prime Minister's Office-Corrupt Practices Investigation Bureau","Prime Minister's Office-Elections Department","Prime Minister's Office-Ministry Headquarter","Prime Minister's Office-Public Service Division","Productivity Fund Administration Board","Professional Engineers Board","Professional Engineers Board, Singapore","Public Service Division","Public Transport Council","Public Utilities Board","Raffles Girls' School (Secondary)","Republic Polytechnic","School of Science and Technology, Singapore","Science Centre Board","Sentosa Development Corporation","Singapore Chinese Girls' School","Singapore Civil Defence Force","Singapore Customs","Singapore Department of Statistics","Singapore Examinations and Assessment Board","Singapore Food Agency","Singapore Labour Foundation","Singapore Land Authority","Singapore Medical Council","Singapore Nursing Board","Singapore Police Force","Singapore Polytechnic","Singapore Prison Service","Singapore Sports Council (Sport Singapore)","Singapore Sports Council (Sport Singapore) - SPC","Singapore Tourism Board","Skills and Workforce Development Agency","SkillsFuture Singapore","Sport Singapore","Temasek Polytechnic","Tote Board","Urban Redevelopment Authority","Workforce Singapore","Yellow Ribbon Singapore"];
+const ALIAS = {"acra":["ACRA",["Accounting and Corporate Regulatory Authority"]],"agc":["AGC",["Attorney-General's Chambers"]],"astar":["A*STAR",["Agency for Science, Technology and Research"]],"bca":["BCA",["Building and Construction Authority"]],"caas":["CAAS",["Civil Aviation Authority of Singapore"]],"cccs":["CCCS",["Competition and Consumer Commission of Singapore (CCCS)"]],"cpf":["CPF",["Central Provident Fund Board"]],"dsta":["DSTA",["Defence Science and Technology Agency"]],"edb":["EDB",["Economic Development Board"]],"ema":["EMA",["Energy Market Authority of Singapore"]],"govtech":["GovTech",["Government Technology Agency  (GovTech)"]],"gra":["GRA",["Gambling Regulatory Authority of Singapore (GRA)"]],"hdb":["HDB",["Housing and Development Board"]],"hpb":["HPB",["Health Promotion Board"]],"hsa":["HSA",["Health Sciences Authority"]],"htx":["HTX",["Home Team Science and Technology Agency"]],"imda":["IMDA",["Info-communications Media Development Authority"]],"ipos":["IPOS",["Intellectual Property Office of Singapore"]],"iras":["IRAS",["Inland Revenue Authority of Singapore"]],"ite":["ITE",["Institute of Technical Education"]],"jtc":["JTC",["Jurong Town Corporation"]],"lta":["LTA",["Land Transport Authority"]],"mas":["MAS",["Monetary Authority of Singapore"]],"mccy":["MCCY",["Ministry of Culture, Community and Youth - Ministry Headquarter"]],"mddi":["MDDI",["Ministry of Digital Development and Information"]],"mfa":["MFA",["Ministry of Foreign Affairs"]],"mha":["MHA",["Ministry of Home Affairs - Ministry Headquarter 1"]],"mindef":["MINDEF",["Ministry of Defence"]],"minlaw":["MINLAW",["Ministry of Law-Ministry Headquarter"]],"mnd":["MND",["Ministry of National Development-Ministry Headquarter"]],"moe":["MOE",["Ministry of Education"]],"mof":["MOF",["Ministry of Finance"]],"moh":["MOH",["Ministry of Health-Ministry Headquarter"]],"mom":["MOM",["Ministry of Manpower"]],"mot":["MOT",["Ministry of Transport - Ministry Headquarter"]],"mpa":["MPA",["Maritime and Port Authority of Singapore"]],"msf":["MSF",["Ministry of Social and Family Development - Ministry Headquarter"]],"mti":["MTI",["Ministry of Trade & Industry-Ministry Headquarter"]],"nea":["NEA",["National Environment Agency"]],"nhb":["NHB",["National Heritage Board"]],"nlb":["NLB",["National Library Board"]],"npb":["NPB",["National Parks Board"]],"nus":["NUS",["National University of Singapore"]],"pmo":["PMO",["Prime Minister's Office-Ministry Headquarter"]],"pub":["PUB",["Public Utilities Board"]],"sfa":["SFA",["Singapore Food Agency"]],"sla":["SLA",["Singapore Land Authority"]],"spf":["SPF",["Singapore Police Force"]],"ssg":["SSG",["SkillsFuture Singapore"]],"stb":["STB",["Singapore Tourism Board"]],"ura":["URA",["Urban Redevelopment Authority"]],"wsg":["WSG",["Workforce Singapore"]],"yrs":["YRS",["Yellow Ribbon Singapore"]]};
 const CAT = ["API","Balance","CSV","Construction & works","Consultancy & professional","Economic Development","Expenditure","Facilities & estate","GEOJSON","Goods & equipment","Government Administration","Health & medical","IT & digital","Manpower & training","Others","PDF","Revenue","Security and External Relations","Social Development","State property","Transport & logistics","XLSX"];
 const NOTE = ["1997 Actual","1998 Actual","1999 Actual","2000 Actual","2001 Actual","2002 Actual","2003 Actual","2004 Actual","2005 Actual","2006 Actual","2007 Actual","2008 Actual","2009 Actual","2010 Actual","2011 Actual","2012 Actual","2013 Actual","2014 Actual","2015 Actual","2016 Actual","2017 Actual","2018 Actual","2019 Actual","2020 Actual","2021 Actual","2022 Actual","2023 Actual","2024 Actual","2025 Revised","2026 Estimated","Auction","Award by interface record","Awarded by Items","Awarded to Suppliers","E-bidding","FY1997 Actual","FY1998 Actual","FY1999 Actual","FY2000 Actual","FY2001 Actual","FY2002 Actual","FY2003 Actual","FY2004 Actual","FY2005 Actual","FY2006 Actual","FY2007 Actual","FY2008 Actual","FY2009 Actual","FY2010 Actual","FY2011 Actual","FY2012 Actual","FY2013 Actual","FY2014 Actual","FY2015 Actual","FY2016 Actual","FY2017 Actual","FY2018 Actual","FY2019 Actual","FY2020 Actual","FY2021 Actual","FY2022 Actual","FY2023 Actual","FY2024 Actual","FY2025 Revised","FY2026 Estimated","Limited Tender","No award","Rent Direct","Tender","Tender (Ideas Tender Scheme)"];
 const UNITS = ["SGD","SGD/month"];
@@ -1143,11 +1153,57 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
   var DEFAULT_SORT = "date-desc";
   var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
 
-  var state = { page: 0, rows: [], hash: null };
+  var state = { page: 0, rows: [], hash: null, alias: null };
+
+  // ---- Agency acronym aliases ---------------------------------------------
+  // ALIAS (embedded by build.py from AGENCY_ALIASES) maps a lower-cased,
+  // punctuation-free acronym to [acronym, agency strings present in the
+  // snapshot]. A query token equal to a key matches the alias's agency rows
+  // instead of the raw haystack text; every other token keeps the substring
+  // search. Matching is exact, never substring: "pub" no longer drowns in
+  // "public". The whole query is tried first, so a spaced acronym ("a star")
+  // resolves like "a*star" and "astar".
+  function aliasKey(text) {
+    return String(text == null ? "" : text).toLowerCase().replace(/[\s*.\-]+/g, "");
+  }
+
+  function resolveAlias(text) {
+    var key = aliasKey(text);
+    if (!key || !Object.prototype.hasOwnProperty.call(ALIAS, key)) return null;
+    return ALIAS[key];
+  }
+
+  // Query text -> { terms: [{ raw, alias }], alias: [acronym, targets] | null }.
+  // alias is set only for a single-term query: that is the case that restricts
+  // the result to one agency and shows the notice.
+  function queryTokens(raw) {
+    var text = String(raw == null ? "" : raw).toLowerCase().trim();
+    if (!text) return { terms: [], alias: null };
+    var whole = resolveAlias(text);
+    if (whole) return { terms: [{ raw: text, alias: whole }], alias: whole };
+    var terms = text.split(/\s+/).filter(Boolean).map(function (t) {
+      return { raw: t, alias: resolveAlias(t) };
+    });
+    return { terms: terms, alias: terms.length === 1 ? terms[0].alias : null };
+  }
+
+  // Notice text for an alias: "Agency: Public Utilities Board (PUB)". The
+  // acronym is not repeated when the agency string already ends with it
+  // ("Competition and Consumer Commission of Singapore (CCCS)").
+  function aliasNotice(alias) {
+    if (!alias) return "";
+    var shown = alias[1].join(" / ");
+    var tail = "(" + alias[0] + ")";
+    var flat = shown.replace(/\s+/g, " ").toLowerCase();
+    if (flat.slice(-tail.length) === tail.toLowerCase()) return "Agency: " + shown;
+    return "Agency: " + shown + " " + tail;
+  }
 
   function filters() {
+    var search = queryTokens($("q").value);
     return {
-      q: $("q").value.toLowerCase().trim().split(/\s+/).filter(Boolean),
+      q: search.terms,
+      alias: search.alias,
       kind: $("kind").value,
       agency: $("agency").value,
       cat: $("cat").value,
@@ -1327,12 +1383,19 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
       }
       var ok = true;
       for (var t = 0; t < f.q.length; t++) {
-        if (r.hay.indexOf(f.q[t]) === -1) { ok = false; break; }
+        var term = f.q[t];
+        if (term.alias) {
+          // acronym token: the row's agency must be one of the alias targets
+          if (term.alias[1].indexOf(r.agency) === -1) { ok = false; break; }
+        } else if (r.hay.indexOf(term.raw) === -1) {
+          ok = false; break;
+        }
       }
       if (ok) out.push(r);
     }
     out.sort(function (a, b) { return compare(a, b, f.sort); });
     state.rows = out;
+    state.alias = f.alias;
   }
 
   // A filter or sort change from the user: restart at the first page, render,
@@ -1381,6 +1444,11 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
       '<span class="stat"><b>' + counts.budget.toLocaleString() + "</b> budget lines</span>" +
       '<span class="stat"><b>' + seen.size.toLocaleString() + "</b> agencies</span>" +
       '<span class="stat"><b>' + META.records.toLocaleString() + "</b> records in archive</span>";
+
+    // Acronym notice (plain text, its own polite live region): shown only while
+    // the search is a single agency acronym, cleared by the next keystroke when
+    // the query no longer resolves to an alias.
+    $("aliasnote").textContent = aliasNotice(state.alias);
 
     if (out.length) {
       $("pinfo").textContent = "Showing " + (start + 1).toLocaleString() + "–" +
