@@ -79,7 +79,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
-| Duplicate detection | — | ✅ 54 names found |
+| Duplicate dataset names flagged | — | ✅ 108 datasets in 54 duplicate-name groups carry a duplicate-name badge |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
 | Shareable deep links | — | ✅ filters, sort and page live in the URL hash |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
@@ -194,7 +194,8 @@ catalogue**.
 - **39.5%** missing `coverageStart` (2,225)
 - **49.1%** missing `coverageEnd` (2,761)
 - **39.5%** missing both — no temporal coverage at all (2,222)
-- **54 duplicate dataset names** (108 rows)
+- **54 duplicate dataset names** (108 rows) — every row in a duplicate-name group
+  carries a `duplicate name` badge in the explorer
 - **554** records with an empty description
 - **158** records flagged `isDeprecated: true` (shown as a badge in the explorer)
 

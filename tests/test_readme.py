@@ -90,12 +90,15 @@ class ReadmeTests(unittest.TestCase):
 
     def test_duplicate_names(self):
         (dups, rows) = self.find(r"\*\*(\d+) duplicate dataset names\*\* \((\d+) rows\)")
-        names = collections.Counter(r["name"] for r in self.cat)
-        dup_names = {k: v for k, v in names.items() if v > 1}
-        self.assertEqual(int(dups), len(dup_names))
-        self.assertEqual(int(rows), sum(dup_names.values()))
-        (detected,) = self.find(r"Duplicate detection \| — \| ✅ (\d+) names found")
-        self.assertEqual(int(detected), len(dup_names))
+        groups = helpers.duplicate_name_groups()
+        self.assertEqual(int(dups), len(groups))
+        self.assertEqual(int(rows), sum(len(ids) for ids in groups.values()))
+        self.assertIn("every row in a duplicate-name group carries a `duplicate name` badge", self.prose)
+        (flagged, groups_quoted) = self.find(
+            r"Duplicate dataset names flagged \| — \| ✅ (\d+) datasets in (\d+) duplicate-name groups "
+            r"carry a duplicate-name badge")
+        self.assertEqual(int(flagged), sum(len(ids) for ids in groups.values()))
+        self.assertEqual(int(groups_quoted), len(groups))
 
     def test_metadata_gaps(self):
         start_pct, start_n = self.find(r"\*\*([\d.]+)%\*\* missing `coverageStart` \(([\d,]+)\)")

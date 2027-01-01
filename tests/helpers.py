@@ -5,6 +5,7 @@ Everything here is stdlib only and offline: tests read the committed snapshot in
 """
 from __future__ import annotations
 
+import collections
 import contextlib
 import csv
 import datetime as dt
@@ -188,6 +189,11 @@ def make_hostile_snapshot(base_dir: str) -> str:
                        description="plain description for search"),
         dataset_record("d_00000000000000000000000000000003", "Sample Dataset Three",
                        description="third description"),
+        # Shares its name with d_evil0001 (exact string), so both datasets carry
+        # the "duplicate name" badge: the badge must stay plain text next to a
+        # hostile title.
+        dataset_record("d_evil0002", HOSTILE_NAME, agency="Agency Two",
+                       description="second dataset with the same hostile name"),
     ]
     source_rows = {
         "gebiz_procurement": [
@@ -251,6 +257,31 @@ def extract_payload(html: str) -> dict:
             raise AssertionError("payload line for %s not found in HTML" % name)
         out[name] = json.loads(match.group(1))
     return out
+
+
+# ---------------------------------------------------------------------------
+# Duplicate dataset names (the explorer's "duplicate name" badge)
+#
+# Definition, mirrored from NAME_COUNTS in templates/explorer.html and
+# documented in docs/ARCHITECTURE.md: group dataset rows by the dataset title
+# trimmed, exact and case-sensitive; a group of 2+ dataset rows is a duplicate
+# name and every row in it carries the badge. A blank title is missing, not a
+# duplicate, so it is never grouped. At the 2027-01-01 snapshot this is the
+# docs/AUDIT.md §B figure: 54 names / 108 dataset rows.
+
+
+def duplicate_name_groups() -> dict:
+    """Duplicate dataset names -> the dataset ids that carry them.
+
+    Ordered by first appearance in ``catalogue.json`` and keyed by the trimmed
+    dataset title.
+    """
+    groups = collections.defaultdict(list)
+    for record in snapshot()["catalogue"]:
+        name = (record.get("name") or "").strip()
+        if name:
+            groups[name].append(record["datasetId"])
+    return {name: ids for name, ids in groups.items() if len(ids) > 1}
 
 
 # ---------------------------------------------------------------------------
@@ -445,6 +476,21 @@ def full_ui_expectations() -> dict:
     assert expected_filter(q=dataset["datasetId"], kind="dataset")["total"] == 1
     deprecated = next(r for r in catalogue if r.get("isDeprecated"))
     assert expected_filter(q=deprecated["datasetId"], kind="dataset")["total"] == 1
+    # Duplicate dataset names: the badge must land on every dataset row of a
+    # duplicate-name group. "Bloodbank locations" is one of the 54 groups, and
+    # the Government Procurement catalogue dataset has a unique name.
+    duplicate_groups = duplicate_name_groups()
+    duplicate_ids = sorted(i for ids in duplicate_groups.values() for i in ids)
+    dup_name = "Bloodbank locations"
+    assert len(duplicate_groups) == 54, len(duplicate_groups)
+    assert len(duplicate_ids) == 108, len(duplicate_ids)
+    assert duplicate_groups[dup_name] == [
+        "d_7ebcb46ff488d37a315148a38b23f19f", "d_b5c426c38eee223a5a2299ce3dc61f77"]
+    assert expected_filter(q=dup_name, kind="dataset")["total"] == 2
+    unique_id = "d_acde1106003906a75c3fa052592f2fcb"
+    unique_name = next(r["name"] for r in catalogue if r["datasetId"] == unique_id)
+    assert unique_name not in duplicate_groups
+    assert expected_filter(q=unique_id, kind="dataset")["total"] == 1
     description = re.sub(r"\s+", " ", dataset.get("description") or "").strip()
     shown = description if len(description) <= 280 else description[:279] + "\u2026"
 
@@ -462,6 +508,9 @@ def full_ui_expectations() -> dict:
             "description": shown, "descriptionFull": description,
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
+        "duplicateDatasets": len(duplicate_ids),
+        "duplicate": {"q": dup_name, "ids": duplicate_groups[dup_name]},
+        "unique": {"id": unique_id, "name": unique_name},
     }
 
 
