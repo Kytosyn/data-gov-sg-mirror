@@ -144,13 +144,91 @@ calendar year mapped to `<year>-01-01`.
 
 **Derived procurement category (heuristic, not official).** The source only has a
 free-text tender description, so `category` is the first matching keyword group in
-`build.py::CATEGORY_RULES`, else `Others`. Distribution over contract + tender rows:
-Others 5,804 (31.4%), Construction & works 3,038, Facilities & estate 2,348,
-IT & digital 2,238, Consultancy & professional 1,743, Goods & equipment 1,716,
-Health & medical 730, Manpower & training 601, Transport & logistics 246.
+`build.py::CATEGORY_RULES`, else `Others`. Distribution over the 18,464 GeBIZ
+contract + tender rows of snapshot 2027-01-01:
+
+| Category | Rows | Share | Before the keyword review (card `t_5471babc`) |
+|---|---|---|---|
+| Consultancy & professional | 3,717 | 20.1% | 1,743 (9.4%) |
+| Construction & works | 3,179 | 17.2% | 3,038 (16.5%) |
+| Facilities & estate | 3,138 | 17.0% | 2,348 (12.7%) |
+| IT & digital | 2,395 | 13.0% | 2,238 (12.1%) |
+| **Others** | **2,357** | **12.8%** | **5,804 (31.4%)** |
+| Goods & equipment | 1,513 | 8.2% | 1,716 (9.3%) |
+| Manpower & training | 1,182 | 6.4% | 601 (3.3%) |
+| Health & medical | 649 | 3.5% | 730 (4.0%) |
+| Transport & logistics | 334 | 1.8% | 246 (1.3%) |
+| **Total** | **18,464** | **100%** | 18,464 |
+
+The rule set, in precedence order (first match wins, case-insensitive, whole-word
+`\b…\b` on the tender description only):
+
+1. `IT & digital` — SOFTWARE, APPLICATION(S), APP, ICT, IT, DIGITAL, DATABASE,
+   ANALYTICS, PLATFORM(S), NETWORK(S), CYBER, CLOUD, HARDWARE, COMPUTER, SERVER(S),
+   WEBSITE(S), PORTAL(S), ERP, SAAS, LICENCE/LICENCES/LICENSE/LICENSES/LICENSING,
+   TELECOM, TELECOMMUNICATION(S), TELEPHONE, MOBILE, HOSTING, DATA.
+2. `Facilities & estate` — CLEANING, CONSERVANCY, PEST, FUMIGATION, SECURITY,
+   FACILITY/FACILITIES, LANDSCAPE(S)/LANDSCAPING, HORTICULTURE/HORTICULTURAL,
+   GARDENING, WASTE, LIFT(S), ESCALATOR(S), CATERING, HOUSEKEEPING, JANITORIAL,
+   LAUNDRY, MAINTENANCE, ACCOMMODATION, HOTEL(S), VENUE(S), RENTAL(S), STORAGE,
+   WAREHOUSE(S)/WAREHOUSING, LEASING.
+3. `Construction & works` — CONSTRUCTION(S), BUILDING(S), CIVIL, DEMOLITION,
+   PAINTING, ROOF(S)/ROOFING, ELECTRICAL, MECHANICAL, ADDITION(S), ALTERATION(S),
+   UPGRADING/UPGRADE(S), REPAIR(S), REPLACEMENT(S), INSTALLATION, WORKS, FLOORING,
+   AIRCON, RENOVATION(S)/RENOVATE, REINSTATEMENT, FABRICATION, SEWER(S)/SEWERAGE,
+   DRAINAGE/DRAINS.
+4. `Consultancy & professional` — CONSULTANCY, CONSULTANT(S), CONSULTATION(S),
+   CONSULTING, CONSULT, ADVISORY/ADVICE/ADVISOR(S), AUDIT/AUDITOR(S), LEGAL, SURVEY(S),
+   RESEARCH, STUDY/STUDIES, DESIGN(S), PLANNING, VALUATION/VALUER(S), ACTUARIAL,
+   ACCOUNTING, RECRUITMENT, PROFESSIONAL(S), INSURANCE, MARKETING, PUBLICITY,
+   COMMUNICATIONS, CREATIVE, MEDIA, BRANDING, PHOTOGRAPHY, VIDEO, ANIMATION,
+   TRANSLATION, INTERPRETATION, EVENT(S), MANAGEMENT.
+5. `Manpower & training` — TRAINING, COURSE(S), MANPOWER, TEMPORARY,
+   OUTSOURCE/OUTSOURCED/OUTSOURCING, STAFF, WORKSHOP(S), SEMINAR(S), TUITION,
+   INSTRUCTOR(S), ASSESSOR(S), PROGRAMME(S), PROGRAM(S), TEACHING, COACH/COACHING,
+   LECTURER(S), FACILITATOR(S), INTERNSHIP.
+6. `Health & medical` — MEDICAL, HEALTH, HEALTHCARE, CLINIC, CLINICAL, HOSPITAL,
+   LABORATORY/LABORATORIES, PHARMACEUTICAL, PHARMACY, DENTAL, NURSING, DRUGS,
+   MEDICINE(S), VACCINATION, VACCINE(S), WELLNESS.
+7. `Transport & logistics` — TRANSPORT/TRANSPORTATION, LOGISTIC(S), FREIGHT,
+   SHUTTLE, COURIER, MOVING/MOVERS, BUS/BUSES, FERRY, SHIPPING, VEHICLE(S), FLEET,
+   DRIVER(S), POSTAGE, HAULAGE.
+8. `Goods & equipment` — SUPPLY/SUPPLIES, SUPPLIER(S), PURCHASE, DELIVERY OF,
+   GOODS, EQUIPMENT, FURNITURE, UNIFORM(S), INSTRUMENT(S), PRODUCT(S), PRINTING,
+   STATIONERY, CONSUMABLES, VOUCHER(S), KIT/KITS.
+9. anything else → `Others`.
+
+Two causes drove the 31.4% → 12.8% change. First, the old lists carried **stem
+entries** (`CONSULTAN`, `LICENC`, `LICENS`, `TELECOM`, `OUTSOURC`, `LANDSCAP`,
+`HORTICULT`) that the trailing `\b` could never extend: `\bCONSULTAN\b` matches
+neither `CONSULTANCY` nor `CONSULTANT`, so 403 `Others` rows carrying the word
+`CONSULTANCY` were never classified. Every inflection that is meant to match is
+now spelled out (singular, plural and the common derived form). Second, the lists
+missed high-volume procurement wording that is unambiguous about its group —
+`ACCOMMODATION`/`VENUE`/`RENTAL`/`STORAGE` (Facilities), `MANAGEMENT`/`EVENT`/
+`INSURANCE`/`MEDIA`/`TRANSLATION` (Consultancy & professional), `INSTRUCTOR`/
+`ASSESSOR`/`PROGRAMME`/`COACHING` (Manpower & training) — while purely structural wording (`PROVISION`, `SERVICES`, `TENDER`,
+`APPOINTMENT`, `PANEL`, `FRAMEWORK`, `PERIOD CONTRACT`, `WOG`) stays in `Others`
+on purpose: it says nothing about what is being bought. Boundary cases remain
+inherent to a keyword heuristic: `STORAGE` pulls "carbon capture and storage"
+advisory tenders into Facilities & estate, `EVENT`/`MANAGEMENT` pull event and
+media-management services into Consultancy & professional, and `SYSTEM` was
+deliberately **not** added to IT & digital because it would drag equipment
+tenders in. Re-read a sampled category before quoting it as fact.
+
+Note that `category` is part of the explorer's search haystack, and `lta` is a
+substring of `consultancy`: the `q=lta` search therefore matches more rows now
+(4,867 contract rows, was 3,514) because more rows carry that category. The
+substring search itself is unchanged.
+
 SLA tenders carry category `State property` (what is being tendered) rather than a
-keyword guess on the uses text. The classifier is deterministic and documented; it
-is a business-development aid, not an official taxonomy.
+keyword guess on the uses text, and budget lines keep the source's own sectors
+(unchanged). The classifier is deterministic and documented; it is a
+business-development aid, not an official taxonomy. `python3 build.py` prints the
+distribution above, and `tests/test_build.py::ProcurementCategoryCoverageTests`
+asserts 18,464 GeBIZ rows, `Others` ≤ 15%, and pinned examples (`CONSULTANCY` →
+Consultancy & professional; `Awarded to No Suppliers` rows keep their keyword
+category) so a later keyword edit cannot silently regress coverage.
 
 **Budget line categories** are the source's own sector (`Social Development`,
 `Government Administration`, `Economic Development`, `Security and External

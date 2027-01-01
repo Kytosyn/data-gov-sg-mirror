@@ -57,18 +57,44 @@ UNITS = ["SGD", "SGD/month"]
 #
 # Derived, not official: the source only carries the free-text tender
 # description, so a record's category is the first keyword group that matches
-# its description (case-insensitive, whole words). Records that match no group
-# are "Others". The rules are deliberately simple and stable so that the same
-# input always receives the same category.
+# its description (case-insensitive, whole words — the pattern is anchored with
+# \b at both ends). Records that match no group are "Others".
+#
+# The order below IS part of the rule: first match wins, so the list order is
+# the precedence order and must be preserved when editing.
+#   1. IT & digital              5. Manpower & training
+#   2. Facilities & estate       6. Health & medical
+#   3. Construction & works      7. Transport & logistics
+#   4. Consultancy & professional 8. Goods & equipment   (no match -> "Others")
+# Examples of that precedence: "CONSTRUCTION OF A DATA CENTRE" is IT & digital
+# (DATA beats CONSTRUCTION); "RENEWAL OF ORACLE LICENCE MAINTENANCE" is IT &
+# digital (LICENCE beats MAINTENANCE); "SUPPLY AND DELIVERY OF VEHICLES" is
+# Transport & logistics (VEHICLES beats SUPPLY).
+#
+# Word lists are explicit, never stems: a stem entry such as CONSULTAN, LICENC,
+# LANDSCAP, HORTICULT or OUTSOURC can never match CONSULTANCY / LICENCE /
+# LANDSCAPING / HORTICULTURE / OUTSOURCED, because the trailing \b needs a word
+# boundary straight after the stem. Every inflection that should match is
+# therefore spelled out (singular, plural and the common derived form). The
+# lists also carry the high-volume procurement wording that used to fall
+# through to "Others" — CONSULTANCY, ACCOMMODATION, VENUE, RENTAL, STORAGE,
+# EVENT, MANAGEMENT, INSURANCE, MEDIA, TRANSLATION — each in the group a
+# business developer would look for it under.
+#
+# The rules are deliberately simple and stable so the same input always
+# receives the same category; they are a business-development aid, not an
+# official taxonomy. The distribution measured on the 2027-01-01 snapshot is in
+# docs/AUDIT.md §D and the README data dictionary, and is guarded by
+# tests/test_build.py::ProcurementCategoryCoverageTests.
 CATEGORY_RULES = [
-    ("IT & digital", r"\b(SOFTWARE|APPLICATION|APPLICATIONS|APP|ICT|IT|DIGITAL|DATABASE|ANALYTICS|PLATFORM|NETWORK|CYBER|CLOUD|HARDWARE|COMPUTER|SERVER|WEBSITE|PORTAL|ERP|SAAS|LICENC|LICENS|TELECOM|TELEPHONE|MOBILE|HOSTING|DATA)\b"),
-    ("Facilities & estate", r"\b(CLEANING|CONSERVANCY|PEST|SECURITY|FACILITY|FACILITIES|LANDSCAP|HORTICULT|WASTE|LIFT|ESCALATOR|CATERING|HOUSEKEEPING|MAINTENANCE)\b"),
-    ("Construction & works", r"\b(CONSTRUCTION|RENOVATION|BUILDING|CIVIL|DEMOLITION|PAINTING|ROOF|ELECTRICAL|MECHANICAL|ADDITION|ALTERATION|UPGRADING|REPAIR|REPLACEMENT|INSTALLATION|WORKS|FLOORING|AIRCON)\b"),
-    ("Consultancy & professional", r"\b(CONSULTAN|CONSULTING|ADVISORY|AUDIT|LEGAL|SURVEY|RESEARCH|STUDY|STUDIES|DESIGN|PLANNING|VALUATION|ACTUARIAL|ACCOUNTING|RECRUITMENT)\b"),
-    ("Manpower & training", r"\b(TRAINING|COURSE|COURSES|MANPOWER|TEMPORARY|OUTSOURC|STAFF|WORKSHOP|SEMINAR|TUITION)\b"),
-    ("Health & medical", r"\b(MEDICAL|HEALTH|CLINIC|HOSPITAL|LABORATORY|PHARMACEUTICAL|DENTAL|NURSING|DRUGS)\b"),
-    ("Transport & logistics", r"\b(TRANSPORT|LOGISTIC|FREIGHT|SHUTTLE|COURIER|MOVING|BUS|FERRY|SHIPPING|VEHICLE)\b"),
-    ("Goods & equipment", r"\b(SUPPLY|SUPPLIES|SUPPLIER|PURCHASE|DELIVERY OF|GOODS|EQUIPMENT|FURNITURE|UNIFORM|INSTRUMENT)\b"),
+    ("IT & digital", r"\b(SOFTWARE|APPLICATION|APPLICATIONS|APP|ICT|IT|DIGITAL|DATABASE|ANALYTICS|PLATFORM|PLATFORMS|NETWORK|NETWORKS|CYBER|CLOUD|HARDWARE|COMPUTER|SERVER|SERVERS|WEBSITE|WEBSITES|PORTAL|PORTALS|ERP|SAAS|LICENCE|LICENCES|LICENSE|LICENSES|LICENSING|TELECOM|TELECOMMUNICATION|TELECOMMUNICATIONS|TELEPHONE|MOBILE|HOSTING|DATA)\b"),
+    ("Facilities & estate", r"\b(CLEANING|CONSERVANCY|PEST|FUMIGATION|SECURITY|FACILITY|FACILITIES|LANDSCAPE|LANDSCAPES|LANDSCAPING|HORTICULTURE|HORTICULTURAL|GARDENING|WASTE|LIFT|LIFTS|ESCALATOR|ESCALATORS|CATERING|HOUSEKEEPING|JANITORIAL|LAUNDRY|MAINTENANCE|ACCOMMODATION|HOTEL|HOTELS|VENUE|VENUES|RENTAL|RENTALS|STORAGE|WAREHOUSE|WAREHOUSES|WAREHOUSING|LEASING)\b"),
+    ("Construction & works", r"\b(CONSTRUCTION|CONSTRUCTIONS|BUILDING|BUILDINGS|CIVIL|DEMOLITION|PAINTING|ROOF|ROOFS|ROOFING|ELECTRICAL|MECHANICAL|ADDITION|ADDITIONS|ALTERATION|ALTERATIONS|UPGRADING|UPGRADE|UPGRADES|REPAIR|REPAIRS|REPLACEMENT|REPLACEMENTS|INSTALLATION|WORKS|FLOORING|AIRCON|RENOVATION|RENOVATIONS|RENOVATE|REINSTATEMENT|FABRICATION|SEWER|SEWERS|SEWERAGE|DRAINAGE|DRAINS)\b"),
+    ("Consultancy & professional", r"\b(CONSULTANCY|CONSULTANT|CONSULTANTS|CONSULTATION|CONSULTATIONS|CONSULTING|CONSULT|ADVISORY|ADVICE|ADVISOR|ADVISORS|AUDIT|AUDITOR|AUDITORS|LEGAL|SURVEY|SURVEYS|RESEARCH|STUDY|STUDIES|DESIGN|DESIGNS|PLANNING|VALUATION|VALUER|VALUERS|ACTUARIAL|ACCOUNTING|RECRUITMENT|PROFESSIONAL|PROFESSIONALS|INSURANCE|MARKETING|PUBLICITY|COMMUNICATIONS|CREATIVE|MEDIA|BRANDING|PHOTOGRAPHY|VIDEO|ANIMATION|TRANSLATION|INTERPRETATION|EVENT|EVENTS|MANAGEMENT)\b"),
+    ("Manpower & training", r"\b(TRAINING|COURSE|COURSES|MANPOWER|TEMPORARY|OUTSOURCE|OUTSOURCED|OUTSOURCING|STAFF|WORKSHOP|WORKSHOPS|SEMINAR|SEMINARS|TUITION|INSTRUCTOR|INSTRUCTORS|ASSESSOR|ASSESSORS|PROGRAMME|PROGRAMMES|PROGRAM|PROGRAMS|TEACHING|COACH|COACHING|LECTURER|LECTURERS|FACILITATOR|FACILITATORS|INTERNSHIP)\b"),
+    ("Health & medical", r"\b(MEDICAL|HEALTH|HEALTHCARE|CLINIC|CLINICAL|HOSPITAL|LABORATORY|LABORATORIES|PHARMACEUTICAL|PHARMACY|DENTAL|NURSING|DRUGS|MEDICINE|MEDICINES|VACCINATION|VACCINE|VACCINES|WELLNESS)\b"),
+    ("Transport & logistics", r"\b(TRANSPORT|TRANSPORTATION|LOGISTIC|LOGISTICS|FREIGHT|SHUTTLE|COURIER|MOVING|MOVERS|BUS|BUSES|FERRY|SHIPPING|VEHICLE|VEHICLES|FLEET|DRIVER|DRIVERS|POSTAGE|HAULAGE)\b"),
+    ("Goods & equipment", r"\b(SUPPLY|SUPPLIES|SUPPLIER|SUPPLIERS|PURCHASE|DELIVERY OF|GOODS|EQUIPMENT|FURNITURE|UNIFORM|UNIFORMS|INSTRUMENT|INSTRUMENTS|PRODUCT|PRODUCTS|PRINTING|STATIONERY|CONSUMABLES|VOUCHER|VOUCHERS|KIT|KITS)\b"),
 ]
 _CATEGORY_PATTERNS = [(name, re.compile(pattern, re.IGNORECASE)) for name, pattern in CATEGORY_RULES]
 OTHER_CATEGORY = "Others"
@@ -81,6 +107,20 @@ def classify_procurement(text: str) -> str:
         if pattern.search(text or ""):
             return name
     return OTHER_CATEGORY
+
+
+def procurement_category_counts(snapshot_dir: str) -> list:
+    """(category, rows) for every GeBIZ row in a snapshot, rule order then Others.
+
+    Covers the derived categories only (GeBIZ contract + tender rows); the SLA
+    ``State property`` category and the budget lines' own sectors are not part
+    of the classifier and are left out, so the counts sum to the GeBIZ rows.
+    """
+    counts = {name: 0 for name, _ in CATEGORY_RULES}
+    counts[OTHER_CATEGORY] = 0
+    for record in normalise_gebiz(_read_csv(snapshot_dir, "gebiz_procurement")):
+        counts[record["category"]] += 1
+    return [(name, counts[name]) for name in [n for n, _ in CATEGORY_RULES] + [OTHER_CATEGORY]]
 
 
 # ---------------------------------------------------------------------------
@@ -530,6 +570,12 @@ def main(argv: list) -> int:
     with open(OUTPUT_PATH, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(html)
     print(f"built index.html from {os.path.basename(snapshot_dir)}: {len(html):,} bytes")
+    counts = procurement_category_counts(snapshot_dir)
+    total = sum(count for _, count in counts)
+    if total:
+        print(f"derived procurement categories (GeBIZ contract + tender rows, {total:,}):")
+        for name, count in sorted(counts, key=lambda item: (-item[1], item[0])):
+            print(f"  {count:6,d}  {100 * count / total:5.1f}%  {name}")
     return 0
 
 

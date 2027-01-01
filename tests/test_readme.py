@@ -248,7 +248,8 @@ class ReadmeTests(unittest.TestCase):
             self.assertEqual(cats[name], count, name)
             if pct is not None:
                 self.assertTrue(share_matches(count, gebiz_total, pct), (name, pct))
-        self.assertEqual(parsed["Others"][1], "31.4")
+        # Others is 12.8% of the GeBIZ rows (was 31.4% before card t_5471babc).
+        self.assertEqual(parsed["Others"][1], "12.8")
         self.assertIn("SLA tenders are categorised `State property`", self.prose)
 
     # -- docs / commands ----------------------------------------------------

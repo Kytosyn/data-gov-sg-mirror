@@ -216,8 +216,14 @@ Steps:
      reference, title, value.
 3. **Derive the procurement category** with `build.py::CATEGORY_RULES`: the
    first keyword group that matches the tender description (case-insensitive,
-   whole words), else `Others`. This is a deterministic business-development
-   aid, not an official taxonomy.
+   whole words), else `Others`. The list order is the precedence order —
+   IT & digital, Facilities & estate, Construction & works, Consultancy &
+   professional, Manpower & training, Health & medical, Transport & logistics,
+   Goods & equipment — and every inflection is spelled out (a stem such as
+   `CONSULTAN` cannot match `CONSULTANCY` under a trailing `\b`). The measured
+   distribution and the full rule set are in `docs/AUDIT.md` §D;
+   `tests/test_build.py::ProcurementCategoryCoverageTests` guards the coverage.
+   This is a deterministic business-development aid, not an official taxonomy.
 4. **Encode the compact payload** embedded in the page (`build.encode_payload`):
    `META` (snapshot, licence, counts, source list), `AG` (agencies), `CAT`
    (categories), `NOTE`, `UNITS` (`SGD`, `SGD/month`), `KINDS`, `D` (dataset
@@ -416,7 +422,7 @@ paid add-ons):
   checks against the live site. Checks: HTTP 200, served page byte-identical to
   the repo `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
-  sha256 and record count, plus the 180-assertion headless-Chromium UI check
+  sha256 and record count, plus the 182-assertion headless-Chromium UI check
   over HTTP (controls and labels, ARIA live region, theme emulation, embedded
   fonts, description search, freshness filter, escaping and search latency).
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —

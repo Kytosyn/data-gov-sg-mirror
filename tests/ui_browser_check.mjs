@@ -508,6 +508,39 @@ async function runFull(page, expect, checks, obs) {
     }
   }
 
+  // -- every Category option returns the count its distribution predicts -----
+  // Sweeps the whole #cat select (the derived procurement categories plus the
+  // dataset formats and budget sectors) and compares each option's result count
+  // with expect.catCounts, which Python derives independently from the snapshot.
+  const catCounts = await page.evaluate(`(() => {
+    const out = {};
+    const cat = document.getElementById("cat");
+    const q = document.getElementById("q");
+    const reset = {
+      q: "", kind: "", agency: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    };
+    for (const [id, value] of Object.entries(reset)) {
+      const el = document.getElementById(id);
+      if (!el) throw new Error("missing control #" + id);
+      el.value = value;
+    }
+    for (const option of Array.from(cat.options)) {
+      if (!option.value) continue;
+      cat.value = option.value;
+      q.dispatchEvent(new Event("input", { bubbles: true }));
+      out[option.value] = Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, ""));
+    }
+    cat.value = "";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    return out;
+  })()`);
+  obs.catCounts = catCounts;
+  checks.equal("category option counts match the payload distribution", catCounts, expect.catCounts);
+  checks.add("Consultancy & professional option returns the higher count",
+    parseCount(catCounts["Consultancy & professional"]) === expect.catCounts["Consultancy & professional"] &&
+    expect.catCounts["Consultancy & professional"] > 1743,
+    `${catCounts["Consultancy & professional"]} rows (was 1,743 before the keyword review)`);
+
   // -- sorting: nulls last, monotonic values ---------------------------------
   async function checkSort(query, direction) {
     const prefix = `sort(${query.name}): `;
