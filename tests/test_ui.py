@@ -76,6 +76,13 @@ class HeadlessBrowserTests(unittest.TestCase):
         self.assert_ui_ok(result)
         self.assertGreaterEqual(len(result["checks"]), 45)
 
+    def test_tender_value_sort_ranks_contracts_by_their_tender_total(self):
+        """Tender value high→low: sum award lines per tender ref, biggest contract first."""
+        expect = helpers.tender_ui_expectations()
+        result = self.run_ui("tender", helpers.INDEX_PATH, expect)
+        self.assert_ui_ok(result)
+        self.assertGreaterEqual(len(result["checks"]), 40)
+
     def test_hostile_strings_are_escaped_in_the_browser(self):
         base = tempfile.mkdtemp(prefix="sg-gov-hostile-", dir=self.tmp)
         snap = helpers.make_hostile_snapshot(base)

@@ -143,7 +143,8 @@ class ArchitectureDocTests(unittest.TestCase):
 
         sort_block = re.search(r'<select id="sort"[^>]*>(.*?)</select>', self.template, re.S).group(1)
         sorts = re.findall(r'<option value="([a-z-]+)">', sort_block)
-        self.assertEqual(len(sorts), 6)
+        self.assertEqual(len(sorts), 7)
+        self.assertIn("tender-value-desc", sorts)
         for sort in sorts:
             self.assertIn("`%s`" % sort, self.flat, sort)
 

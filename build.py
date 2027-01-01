@@ -323,6 +323,65 @@ def normalise_records(snapshot_dir: str) -> list:
 # ---------------------------------------------------------------------------
 # Encoding into the compact shape embedded in index.html
 
+# The only unit that takes part in a tender total. SLA tenders are monthly
+# rents (SGD/month) and budget lines are a different collection entirely, so
+# nothing but a `contract` row in SGD may ever be summed into a tender.
+TENDER_ROLLUP_UNIT = "SGD"
+
+
+def tender_rollup(records: list) -> list:
+    """Per-tender rollup of awarded GeBIZ award lines, keyed by tender ``ref``.
+
+    One explorer row is one award **line**; the tender is the unit a
+    business-development user asks about ("who won the biggest contract, and
+    for how much"). This sums the award lines of each tender:
+
+    * only ``kind == "contract"`` rows with ``unit == "SGD"`` and a non-empty
+      ``ref`` participate. SLA tenders carry ``SGD/month`` (and no ref) and
+      budget rows are a different collection, so a tender total never mixes
+      units or collections;
+    * the total is the sum of the awarded amounts of the tender's lines, so a
+      multi-supplier award spread over several lines is one contract value;
+    * ``lines`` counts the award lines; ``suppliers`` the distinct non-empty
+      supplier names (``party``).
+
+    Only tenders with more than one award line are returned: a single-line
+    tender's total is the line's own value, which the explorer already has.
+    Rows are ``[ref, total, lines, suppliers]`` sorted by ref, so the list is
+    deterministic and ``build.py --check`` stays the single source of truth.
+    """
+    rollup: dict = {}
+    for r in records:
+        if r.get("kind") != "contract" or r.get("unit") != TENDER_ROLLUP_UNIT:
+            continue
+        ref = r.get("ref") or ""
+        if not ref:
+            continue
+        entry = rollup.get(ref)
+        if entry is None:
+            entry = rollup[ref] = {"total": 0, "lines": 0, "suppliers": set()}
+        entry["lines"] += 1
+        value = r.get("value")
+        if value is not None:
+            entry["total"] += value
+        party = r.get("party") or ""
+        if party:
+            entry["suppliers"].add(party)
+    out = []
+    for ref in sorted(rollup):
+        entry = rollup[ref]
+        if entry["lines"] < 2:
+            continue
+        total = entry["total"]
+        if isinstance(total, float):
+            # Awarded amounts carry at most cents; drop float noise so the
+            # embedded JSON is stable byte for byte.
+            total = round(total, 2)
+            if total.is_integer():
+                total = int(total)
+        out.append([ref, total, entry["lines"], len(entry["suppliers"])])
+    return out
+
 
 def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
     agencies = sorted({d["agency"] for d in datasets} | {r["agency"] for r in records})
@@ -384,6 +443,7 @@ def encode_payload(datasets: list, records: list, manifest: dict) -> dict:
         "KINDS": KINDS,
         "D": dataset_rows,
         "R": record_rows,
+        "TENDER": tender_rollup(records),
     }
 
 
@@ -487,7 +547,7 @@ def render_html(snapshot_dir: str) -> str:
 
     block = "\n".join(
         f"const {name} = {js_json(payload[name])};"
-        for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R")
+        for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R", "TENDER")
     )
 
     html = (template

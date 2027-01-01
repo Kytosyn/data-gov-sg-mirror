@@ -224,7 +224,8 @@ Steps:
    rows: `id`, `name`, agency index, format index, `updated`, `age`, `covStart`,
    `covEnd`, `deprecated`, `description`) and `R` (record rows), with
    agencies/categories/notes/units/kinds stored as indexes into the string
-   tables.
+   tables, plus `TENDER` — the per-tender rollup (`[ref, total, lines,
+   suppliers]`, sorted by ref, tenders with 2+ award lines only — §6.3).
 5. **Assemble the stylesheet and render** `templates/explorer.html`:
    - the page's single `<style>` block is the inlined Kytosyn design tokens
      (each `@font-face` `url("./brand/fonts/…")` is replaced by a
@@ -264,8 +265,12 @@ vanilla JavaScript in the page.
   comparison), and SGD value range `vmin` / `vmax` (numeric rows only; blanks
   are excluded when a value filter is active).
 - **Sort** (`sort`): `date-desc` (default, newest first), `date-asc`,
-  `value-desc`, `value-asc`, `title-asc`, `agency-asc`. Title and agency sorts
-  compare precomputed lower-cased keys.
+  `value-desc`, `value-asc`, `tender-value-desc`, `title-asc`, `agency-asc`.
+  Title and agency sorts compare precomputed lower-cased keys.
+  `tender-value-desc` ranks contract rows (`unit` `SGD`) by their tender total
+  (§6.3) — ties by ref A–Z keeps the lines of one tender adjacent (ordered by
+  value high→low) — and leaves every other collection after them in the
+  default order; no total mixes units or collections.
 - **Paging**: 100 rows per page, `Prev` / `Next` buttons with a "Showing X–Y of
   Z · page N of M" line; no row cutoff.
 - **Shareable links**: the view (filters, sort, page) is mirrored into
@@ -275,11 +280,12 @@ vanilla JavaScript in the page.
   §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
-  `deprecated` badge; record rows show reference · party · note underneath),
-  collection badge, agency, category (dataset rows render the format as a
-  badge), date (dataset rows also show an age badge whose tooltip states the
-  update date and the snapshot date: ≤ 90 days ok, ≤ 2 years warn, older bad),
-  value (S$ B / M / whole, `/mo` for SLA, `−` for blanks).
+  `deprecated` badge; record rows show reference · party · note underneath, and
+  a line of a tender awarded over 2+ lines also shows `Tender total S$… · N
+  lines` — see §6.3), collection badge, agency, category (dataset rows render
+  the format as a badge), date (dataset rows also show an age badge whose
+  tooltip states the update date and the snapshot date: ≤ 90 days ok, ≤ 2 years
+  warn, older bad), value (S$ B / M / whole, `/mo` for SLA, `−` for blanks).
 - **Freshness indicators**: the header freshness strip shows a badge per age
   bucket with its dataset count (`#freshness`), the freshness filter options
   repeat those counts, and every dataset row's age badge explains itself on
@@ -358,6 +364,39 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   pushState, validation, docs) and the `hash` mode of
   `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
   URLs, Next, reload on page 2, Back/Forward, clamping).
+
+### 6.3 Tender rollup: award lines → one contract
+
+One contract row is one GeBIZ award **line**, but the tender is the unit a
+business-development user asks about ("who won the biggest contract, and for
+how much"). A tender awarded over several lines (2+ lines, up to 135 in the
+2027-01-01 snapshot; multi-supplier awards) is therefore rolled up per tender
+reference and treated as one contract.
+
+- **Derivation** (`build.py::tender_rollup`): group `kind == "contract"` rows
+  with `unit == "SGD"` and a non-empty `ref` by tender reference. The total is
+  the sum of the awarded amounts of the tender's lines, `lines` is the number of
+  award lines and `suppliers` the number of distinct non-empty supplier names
+  (`party`). SLA `SGD/month` tenders (no ref) and budget rows never take part,
+  so a tender total never mixes units or collections.
+- **Payload**: the const `TENDER` holds `[ref, total, lines, suppliers]` rows
+  sorted by ref, for tenders with 2+ award lines only (a single-line tender's
+  total is the line's own value). 2027-01-01: 1,669 rows — 11,413 distinct
+  contract refs, 8,081 lines in multi-line tenders (45.3% of the 17,825 award
+  rows, 13.1% of the awarded value), largest tender `HLTHQ0ETT25000104`
+  (S$2.46 bn over 2 lines / 2 suppliers). Sorted and derived, so
+  `build.py --check` stays the single source of truth.
+- **Explorer**: `TENDER_TOTALS` maps ref → `{total, lines, suppliers}`; a
+  contract row gets `tender` only when `kind === "contract"`,
+  `unit === "SGD"` and its `ref` is in the rollup. Every line of a multi-line
+  tender adds `Tender total S$… · N lines` to its row subline through the
+  existing `money()` formatter.
+- **Sort** (`tender-value-desc`, "Tender value high→low"): contract rows are
+  ranked by `tenderValue(r)` — the embedded tender total, else the line's own
+  value — ties by ref A–Z (so every line of a tender is adjacent, ordered by
+  value high→low); rows of every other collection follow in the default order
+  and are never ranked by a tender total. This is a sort/view dimension only:
+  the result count, `#stats` totals and the 100-row paging are unchanged.
 
 ---
 

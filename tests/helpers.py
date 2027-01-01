@@ -245,7 +245,7 @@ def snapshot() -> dict:
 def extract_payload(html: str) -> dict:
     """Parse the ``const NAME = ...;`` payload lines embedded in index.html."""
     out = {}
-    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R"):
+    for name in ("META", "AG", "CAT", "NOTE", "UNITS", "KINDS", "D", "R", "TENDER"):
         match = re.search(r"^const %s = (.*);$" % name, html, re.MULTILINE)
         if not match:
             raise AssertionError("payload line for %s not found in HTML" % name)
@@ -533,5 +533,190 @@ def hash_ui_expectations() -> dict:
         "stale": stale["total"],
         "cat": cat,
         "catContracts": cat_contracts["total"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Tender-level rollup: expectation object for the "tender" UI mode
+#
+# One contract row is one GeBIZ award LINE; the tender is the unit a
+# business-development user asks about. build.tender_rollup() sums the award
+# lines per tender `ref` and embeds them as the payload const TENDER; the
+# explorer mirrors that rollup in TENDER_TOTALS. Everything below recomputes
+# the rollup and the sort orders from the committed snapshot, independently of
+# build.py, so the browser assertions compare real DOM output against Python
+# arithmetic.
+
+TENDER_SORT = "tender-value-desc"
+ALL_SORTS = ["date-desc", "date-asc", "value-desc", "value-asc", TENDER_SORT, "title-asc", "agency-asc"]
+
+
+def money(v) -> str:
+    """Python mirror of money() in templates/explorer.html (S$ B / M / whole)."""
+    if v is None:
+        return ""
+    a = abs(v)
+    if a >= 1e9:
+        s = "S$%.2fB" % (a / 1e9)
+    elif a >= 1e6:
+        s = "S$%.2fM" % (a / 1e6)
+    else:
+        s = "S$" + format(int(round(a)), ",")
+    return ("\u2212" if v < 0 else "") + s
+
+
+def tender_rollup(rows: list | None = None) -> dict:
+    """Per-tender rollup of awarded contract lines, keyed by tender ``ref``.
+
+    Only ``kind == "contract"`` rows with ``unit == "SGD"`` and a non-empty
+    ``ref`` participate, so an SLA ``SGD/month`` tender or a budget line never
+    enters (or is ranked by) a tender total. Returns
+    ``{ref: {"total", "lines", "suppliers" (set), "rows" (list)}}``.
+    """
+    out: dict = {}
+    for r in (view_rows() if rows is None else rows):
+        if r["kind"] != "contract" or r["unit"] != "SGD" or not r["ref"]:
+            continue
+        entry = out.setdefault(r["ref"], {"total": 0, "lines": 0, "suppliers": set(), "rows": []})
+        entry["lines"] += 1
+        entry["rows"].append(r)
+        if r["value"] is not None:
+            entry["total"] += r["value"]
+        if r["party"]:
+            entry["suppliers"].add(r["party"])
+    return out
+
+
+def expected_sort_rows(sort: str) -> list:
+    """Rows in the order the explorer's compare() puts them for ``sort``.
+
+    Stable sorts whose ties keep the payload order, matching Array.sort in V8.
+    """
+    rows = view_rows()
+    if sort == "date-desc":
+        return sorted(rows, key=lambda r: r["date"], reverse=True)
+    if sort == "date-asc":
+        return sorted(rows, key=lambda r: r["date"])
+    if sort == "value-desc":
+        return sorted(rows, key=lambda r: (0, -r["value"]) if r["value"] is not None else (1, 0))
+    if sort == "value-asc":
+        return sorted(rows, key=lambda r: (0, r["value"]) if r["value"] is not None else (1, 0))
+    if sort == "title-asc":
+        return sorted(rows, key=lambda r: r["title"].lower())
+    if sort == "agency-asc":
+        return sorted(rows, key=lambda r: (r["agency"].lower(), r["title"].lower()))
+    if sort != TENDER_SORT:
+        raise AssertionError("unknown sort %r" % sort)
+    roll = tender_rollup(rows)
+    contracts = [r for r in rows if r["kind"] == "contract" and r["unit"] == "SGD"]
+    others = [r for r in rows if not (r["kind"] == "contract" and r["unit"] == "SGD")]
+
+    def key(r):
+        entry = roll[r["ref"]]
+        total = entry["total"] if entry["lines"] > 1 else r["value"]
+        return (
+            -total if total is not None else float("inf"),  # tender total high→low
+            r["ref"],                                        # ties by ref A–Z
+            -r["value"] if r["value"] is not None else float("inf"),  # lines high→low
+            r["title"].lower(),
+        )
+    ordered_contracts = sorted(contracts, key=key)
+    return ordered_contracts + sorted(others, key=lambda r: r["date"], reverse=True)
+
+
+def tender_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs tender``.
+
+    Pins the snapshot's tender-level figures and hands the browser the exact
+    expected row order (ref + title) for every sort.
+    """
+    payload = snapshot()["payload"]
+    meta = payload["META"]
+    rows = view_rows()
+    roll = tender_rollup(rows)
+    multi = {ref: e for ref, e in roll.items() if e["lines"] > 1}
+    assert len(roll) == 11413, len(roll)
+    assert len(multi) == 1669, len(multi)
+    assert sum(e["lines"] for e in multi.values()) == 8081
+    assert max(e["lines"] for e in roll.values()) == 135
+
+    top_ref, top_entry = sorted(multi.items(), key=lambda kv: (-kv[1]["total"], kv[0]))[0]
+    assert top_ref == "HLTHQ0ETT25000104"
+    assert top_entry["total"] == 2460920581
+    assert top_entry["lines"] == 2 and len(top_entry["suppliers"]) == 2
+
+    # Every tender's total: the rollup for 2+ lines, the line's own value for 1.
+    overall = []
+    for ref, entry in roll.items():
+        total = entry["total"] if entry["lines"] > 1 else entry["rows"][0]["value"]
+        overall.append((ref, total, entry))
+    overall.sort(key=lambda item: (-item[1], item[0]))
+    assert overall[0][0] == "HLTHQ0ETT25000104"
+    assert overall[1][0] == "HLTHQ0ETT24000046"
+    assert overall[1][1] == 1814961863 and overall[1][2]["lines"] == 1
+    top_single_line = max((t for t in overall if t[2]["lines"] == 1), key=lambda item: item[1])
+    assert top_single_line[0] == "HLTHQ0ETT24000046"
+
+    contract_rows = [r for r in rows if r["kind"] == "contract"]
+    assert len(contract_rows) == 17825
+    assert len(rows) == meta["records"] + meta["datasets"] == 26241
+
+    tender_order = expected_sort_rows(TENDER_SORT)
+    first_contracts = tender_order[:4]
+    assert [r["ref"] for r in first_contracts] == [
+        "HLTHQ0ETT25000104", "HLTHQ0ETT25000104", "HLTHQ0ETT24000046", "LTA000ETT21000084",
+    ], [r["ref"] for r in first_contracts]
+    assert [r["value"] for r in first_contracts[:2]] == [1713308799, 747611782]
+
+    # The last contract row is followed by the other collections in default order.
+    first_other = tender_order[len(contract_rows)]
+
+    sorts = {}
+    for sort in ALL_SORTS:
+        ordered = expected_sort_rows(sort)
+        sorts[sort] = [{"ref": r["ref"], "title": r["title"]} for r in ordered[:4]]
+    assert sorts["date-desc"][0]["ref"] != sorts[TENDER_SORT][0]["ref"]
+    # The old value sort ranks award LINES (budget lines and grants can sit
+    # above them): the biggest single contract line is HLTHQ0ETT24000046.
+    value_desc_contracts = [r for r in expected_sort_rows("value-desc") if r["kind"] == "contract"]
+    assert value_desc_contracts[0]["ref"] == "HLTHQ0ETT24000046"
+    assert sorts[TENDER_SORT][0]["ref"] == "HLTHQ0ETT25000104"  # biggest CONTRACT
+
+    line1, line2 = first_contracts[0], first_contracts[1]
+    return {
+        "meta": meta,
+        "initialMatching": len(rows),
+        "contracts": len(contract_rows),
+        "pagesAll": max(1, (len(rows) + 99) // 100),
+        "pagesContracts": max(1, (len(contract_rows) + 99) // 100),
+        "sorts": ALL_SORTS,
+        "sortLabels": {
+            "date-desc": "Newest first", "date-asc": "Oldest first", "value-desc": "Value high→low",
+            "value-asc": "Value low→high", TENDER_SORT: "Tender value high→low",
+            "title-asc": "Title A–Z", "agency-asc": "Agency A–Z",
+        },
+        "tenderSort": TENDER_SORT,
+        "refs": len(roll),
+        "multiLineRefs": len(multi),
+        "maxLines": 135,
+        "multiLineRows": sum(e["lines"] for e in multi.values()),
+        "top": {
+            "ref": top_ref,
+            "total": top_entry["total"],
+            "money": money(top_entry["total"]),
+            "lines": top_entry["lines"],
+            "suppliers": len(top_entry["suppliers"]),
+            "subline": "Tender total " + money(top_entry["total"]) + " · 2 lines",
+        },
+        "line1": {"ref": line1["ref"], "title": line1["title"], "party": line1["party"],
+                  "value": money(line1["value"])},
+        "line2": {"ref": line2["ref"], "title": line2["title"], "party": line2["party"],
+                  "value": money(line2["value"])},
+        "second": {"ref": overall[1][0], "title": overall[1][2]["rows"][0]["title"],
+                   "value": money(overall[1][1])},
+        "firstRows": [{"ref": r["ref"], "title": r["title"]} for r in tender_order[:300]],
+        "page2": [{"ref": r["ref"], "title": r["title"]} for r in tender_order[100:103]],
+        "firstOther": {"ref": first_other["ref"], "title": first_other["title"], "kind": first_other["kind"]},
+        "sortsFirstRows": sorts,
     }
 
