@@ -410,6 +410,15 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   link resolves; the README names the live deployment URL and documents
   `verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` as the
   post-deploy check.
+- `tests/test_ci.py` — `.github/workflows/ci.yml` runs on push/PR to `master`,
+  runs `build.py --check` then `pytest -q -rs`, requests read-only permissions,
+  needs no secrets, and stays out of the Vercel upload set.
+
+CI: `.github/workflows/ci.yml` runs on every push and pull request to `master`
+(Python 3.13): `python build.py --check`, then `python -m pytest -q -rs` over
+the same stdlib `unittest` suite. The headless-browser tests in
+`tests/test_ui.py` and `tests/test_deploy.py` skip on a runner without Node or
+Chromium, and pytest's `-rs` summary prints the skip reason.
 
 ---
 
@@ -432,6 +441,8 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   (verbatim downloads)
 - `tests/` — offline test suite, `tests/fixtures/api/` recorded API fixtures and
   `tests/ui_browser_check.mjs` headless-browser driver
+- `.github/workflows/ci.yml` — GitHub Actions CI: `build.py --check` + `pytest`
+  on push/PR to `master`
 - `vercel.json`, `.vercelignore` — static Vercel config (no build step) and the
   list of files kept out of the deployment
 - `verify_deploy.py` — deploy verification: the explorer page, its embedded
