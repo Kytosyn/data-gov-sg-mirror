@@ -31,8 +31,10 @@ date range and SGD value, sort, and page through all of it.
 | Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
 
 Filters: collection, agency (150 distinct), category (22 distinct), dataset
-freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
-newest, oldest, value high→low, value low→high, title, agency.
+freshness (5 age buckets), date from/to, minimum/maximum SGD value. The
+category dropdown groups its 22 options into 17 procurement categories and 5
+dataset formats. Sorts: newest, oldest, value high→low, value low→high, title,
+agency.
 
 ---
 
@@ -76,6 +78,7 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
 | Works offline | — | ✅ |
 | Contracts, tenders and budgets in the same search | spread over separate datasets | ✅ 20,613 rows |
 | Filter contracts by agency / category / date / SGD value | — | ✅ |
+| Category filter split by taxonomy | — | ✅ 17 procurement categories and 5 dataset formats as separate option groups |
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
@@ -381,8 +384,15 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
   format tag, description, records) that must render escaped; its `hash` mode
   covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  and Back, validation) and its `catgroups` mode checks the Category
+  `<optgroup>` split and raw option values. Skipped with a clear message if
+  Node or Chromium is not installed.
+- `tests/test_category_filter.py` — the Category dropdown taxonomy: the 22
+  categories split 17 procurement/expenditure categories (record rows) vs 5
+  dataset formats (CSV 4,995; GEOJSON 579; XLSX 30; API 22; PDF 2) with the
+  per-option counts, and unchanged filter semantics (`cat=IT & digital` →
+  2,238 record rows, 0 datasets; `cat=CSV` → 4,995 dataset rows, and the five
+  formats sum to 5,628 = `kind=dataset`).
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,

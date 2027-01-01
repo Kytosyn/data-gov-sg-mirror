@@ -76,6 +76,13 @@ class HeadlessBrowserTests(unittest.TestCase):
         self.assert_ui_ok(result)
         self.assertGreaterEqual(len(result["checks"]), 45)
 
+    def test_category_filter_groups_procurement_categories_and_dataset_formats(self):
+        """The Category dropdown splits the 17 record categories from the 5 dataset formats."""
+        expect = helpers.catgroups_ui_expectations()
+        result = self.run_ui("catgroups", helpers.INDEX_PATH, expect)
+        self.assert_ui_ok(result)
+        self.assertGreaterEqual(len(result["checks"]), 15)
+
     def test_hostile_strings_are_escaped_in_the_browser(self):
         base = tempfile.mkdtemp(prefix="sg-gov-hostile-", dir=self.tmp)
         snap = helpers.make_hostile_snapshot(base)

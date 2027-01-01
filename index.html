@@ -1045,12 +1045,29 @@ const R = [[1,"Consultancy Study on Sculpted Power Generation Fleet",24,4,"2021-
     $("agency").appendChild(o);
   });
   var catCounts = {};
-  ROWS.forEach(function (r) { catCounts[r.cat] = (catCounts[r.cat] || 0) + 1; });
+  var catRecord = {};
+  ROWS.forEach(function (r) {
+    catCounts[r.cat] = (catCounts[r.cat] || 0) + 1;
+    if (r.kind !== "dataset") catRecord[r.cat] = true;
+  });
+  // Two disjoint taxonomies share the Category filter: dataset rows carry the
+  // file format (CSV/GEOJSON/XLSX/API/PDF), record rows the procurement or
+  // expenditure category. Grouping the options makes each label self-describing
+  // without touching the filter: the option value stays the raw category string
+  // (URL hash, CSV export and r.cat === f.cat are unchanged).
+  var catGroups = [
+    { label: "Procurement categories", el: document.createElement("optgroup") },
+    { label: "Dataset formats", el: document.createElement("optgroup") }
+  ];
+  catGroups.forEach(function (g) { g.el.label = g.label; });
   CAT.forEach(function (c) {
     var o = document.createElement("option");
     o.value = c;
     o.textContent = c + " (" + (catCounts[c] || 0).toLocaleString() + ")";
-    $("cat").appendChild(o);
+    catGroups[catRecord[c] ? 0 : 1].el.appendChild(o);
+  });
+  catGroups.forEach(function (g) {
+    if (g.el.children.length) $("cat").appendChild(g.el);
   });
   FRESH.forEach(function (b) {
     var o = document.createElement("option");

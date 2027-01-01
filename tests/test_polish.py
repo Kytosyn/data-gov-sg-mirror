@@ -416,7 +416,12 @@ class EscapingHardeningTests(unittest.TestCase):
             self.assertIn(line, self.template)
         self.assertIn('var o = document.createElement("option");', self.template)
         self.assertIn("$(\"agency\").appendChild(o);", self.template)
-        self.assertIn("$(\"cat\").appendChild(o);", self.template)
+        self.assertIn("catGroups[catRecord[c] ? 0 : 1].el.appendChild(o);", self.template)
+        self.assertIn("$(\"cat\").appendChild(g.el);", self.template)
+        self.assertIn('label: "Procurement categories", el: document.createElement("optgroup")',
+                      self.template)
+        self.assertIn('label: "Dataset formats", el: document.createElement("optgroup")',
+                      self.template)
 
     def test_format_tag_class_comes_from_a_fixed_lookup_and_text_is_escaped(self):
         self.assertIn("var FMT_BADGE = {", self.template)
