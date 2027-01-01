@@ -77,6 +77,9 @@ body { margin: 0; }
 
 .sgd-table tbody .tag { text-transform: none; letter-spacing: var(--kyt-font-tracking-normal); }
 .empty { padding: var(--kyt-space-8) var(--kyt-space-4); text-align: center; color: var(--kyt-text-muted); }
+.sgd-empty__line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--kyt-space-3); }
+.sgd-empty__msg { margin: 0; }
+.sgd-empty__active { margin: var(--kyt-space-2) 0 0; color: var(--kyt-text-muted); font-size: var(--kyt-type-caption-size); line-height: var(--kyt-type-caption-line); }
 
 .pager {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap;

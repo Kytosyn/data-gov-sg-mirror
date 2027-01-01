@@ -289,7 +289,7 @@ __PAYLOAD__
   var DEFAULT_SORT = "date-desc";
   var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
 
-  var state = { page: 0, rows: [], hash: null };
+  var state = { page: 0, rows: [], hash: null, cleared: false };
 
   function filters() {
     return {
@@ -490,12 +490,94 @@ __PAYLOAD__
     writeHash("replace");
   }
 
+  // ---- Empty-state recovery ------------------------------------------------
+  // A shared deep link can land on zero rows (a value range above the largest
+  // award, a contradictory date range, an agency + category pair that never
+  // occurs). The empty row says which filters are active and offers one click
+  // back to the default view. The button is built with DOM APIs and
+  // textContent (never innerHTML) and only exists while a filter is active.
+  var FILTER_LABELS = [
+    ["q", "search"], ["kind", "collection"], ["agency", "agency"], ["cat", "category"],
+    ["fresh", "freshness"], ["dfrom", "date from"], ["dto", "date to"],
+    ["vmin", "min value"], ["vmax", "max value"]
+  ];
+
+  // Short labels of the controls that are not at their defaults, e.g.
+  // ["collection", "min value"]. A non-default sort is listed too, because
+  // "Clear all filters" resets the sort back to date-desc as well.
+  function activeFilters() {
+    var st = viewState(), out = [];
+    FILTER_LABELS.forEach(function (pair) {
+      var v = st[pair[0]];
+      if (v != null && String(v).trim() !== "") out.push(pair[1]);
+    });
+    if (st.sort && st.sort !== DEFAULT_SORT) out.push("sort");
+    return out;
+  }
+
+  // The zero-result row: message, "Active: …" summary and the reset button.
+  function renderEmpty() {
+    var active = activeFilters();
+    var td = document.createElement("td");
+    td.colSpan = 6;
+    td.className = "empty";
+    var line = document.createElement("div");
+    line.className = "sgd-empty__line";
+    var msg = document.createElement("p");
+    msg.className = "sgd-empty__msg";
+    msg.textContent = "No records match these filters.";
+    line.appendChild(msg);
+    if (active.length) {
+      var summary = document.createElement("p");
+      summary.className = "sgd-empty__active";
+      summary.textContent = "Active: " + active.join(", ");
+      td.appendChild(summary);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "clearfilters";
+      btn.className = "kyt-btn kyt-btn--secondary kyt-btn--sm";
+      btn.textContent = "Clear all filters";
+      btn.addEventListener("click", clearFilters);
+      line.appendChild(btn);
+    }
+    td.insertBefore(line, td.firstChild);
+    var tr = document.createElement("tr");
+    tr.appendChild(td);
+    $("rows").appendChild(tr);
+  }
+
+  // One click back to the default view: every filter and the sort return to
+  // their defaults, page to 0, the full archive is re-rendered, the hash is
+  // cleared in place through writeHash("replace") (no new history entry) and
+  // focus moves to the search box. #stats announces the reset.
+  function clearFilters() {
+    $("q").value = "";
+    $("kind").value = "";
+    $("agency").value = "";
+    $("cat").value = "";
+    $("fresh").value = "";
+    $("dfrom").value = "";
+    $("dto").value = "";
+    $("vmin").value = "";
+    $("vmax").value = "";
+    $("sort").value = DEFAULT_SORT;
+    rebuild();
+    state.page = 0;
+    state.cleared = true;
+    render();
+    writeHash("replace");
+    $("q").focus();
+  }
+
   function render() {
     var out = state.rows;
     var pages = Math.max(1, Math.ceil(out.length / PAGE_SIZE));
     if (state.page >= pages) state.page = pages - 1;
     var start = state.page * PAGE_SIZE;
     var slice = out.slice(start, start + PAGE_SIZE);
+    // The "Filters cleared" note is announced once, by the render the reset makes.
+    var cleared = state.cleared;
+    state.cleared = false;
 
     $("rows").innerHTML = slice.map(function (r) {
       var valueCell = r.value == null ? '<span class="a-none">—</span>'
@@ -511,7 +593,9 @@ __PAYLOAD__
         '<td class="date sgd-date">' + dateCell + "</td>" +
         '<td class="val kyt-table__num">' + valueCell + "</td>" +
         "</tr>";
-    }).join("") || '<tr><td colspan="6" class="empty">No records match these filters.</td></tr>';
+    }).join("");
+    // Zero rows: the recovery row (message, active filters, reset button).
+    if (!slice.length) renderEmpty();
 
     var counts = { dataset: 0, contract: 0, tender: 0, budget: 0 };
     var seen = new Set();
@@ -520,6 +604,7 @@ __PAYLOAD__
       seen.add(out[i].agency);
     }
     $("stats").innerHTML =
+      (cleared ? '<span class="kyt-sr-only">Filters cleared — ' + out.length.toLocaleString() + " rows</span>" : "") +
       '<span class="stat stat--primary"><b>' + out.length.toLocaleString() + "</b> matching</span>" +
       '<span class="stat"><b>' + counts.dataset.toLocaleString() + "</b> datasets</span>" +
       '<span class="stat"><b>' + counts.contract.toLocaleString() + "</b> contract awards</span>" +

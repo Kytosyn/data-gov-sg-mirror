@@ -535,3 +535,50 @@ def hash_ui_expectations() -> dict:
         "catContracts": cat_contracts["total"],
     }
 
+
+# ---------------------------------------------------------------------------
+# Empty-state recovery: expectation object for the "empty" UI mode
+#
+# A shared deep link can match nothing (a value floor above the largest award,
+# a contradictory date range, an agency + category pair that never occurs).
+# The empty row names the active filters and offers one click back.
+# ---------------------------------------------------------------------------
+
+EMPTY_ZERO_HASH = "#kind=contract&vmin=2000000000"
+EMPTY_MULTI_HASH = "#q=zzzz-no-such-record-xyz&cat=CSV&dfrom=2099-01-01&dto=2099-12-31"
+EMPTY_SORTED_HASH = "#q=zzzz-no-such&kind=contract&vmin=2000000000&sort=value-desc"
+
+
+def empty_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs empty``."""
+    payload = snapshot()["payload"]
+    meta = payload["META"]
+    total = len(payload["D"]) + len(payload["R"])
+    pages_all = max(1, (total + 99) // 100)
+
+    # The zero-result links really do match nothing (independent Python), and
+    # the value floor sits above the largest contract award in the snapshot.
+    contract_values = [r["value"] for r in view_rows()
+                       if r["kind"] == "contract" and r["value"] is not None]
+    assert max(contract_values) == 1814961863, max(contract_values)
+    assert expected_filter(kind="contract", vmin="2000000000")["total"] == 0
+    assert expected_filter(q="zzzz-no-such-record-xyz", cat="CSV", dfrom="2099-01-01",
+                           dto="2099-12-31")["total"] == 0
+    assert expected_filter(q="zzzz-no-such", kind="contract", vmin="2000000000")["total"] == 0
+
+    return {
+        "meta": meta,
+        "initialMatching": total,
+        "pagesAll": pages_all,
+        "zeroHash": EMPTY_ZERO_HASH,
+        "zeroActive": "Active: collection, min value",
+        "multiHash": EMPTY_MULTI_HASH,
+        "multiActive": "Active: search, category, date from, date to",
+        "sortedHash": EMPTY_SORTED_HASH,
+        "sortedActive": "Active: search, collection, min value, sort",
+        "clearedAnnouncement": "Filters cleared \u2014 {:,} rows".format(total),
+        "buttonText": "Clear all filters",
+        "buttonClass": "kyt-btn kyt-btn--secondary kyt-btn--sm",
+        "emptyMessage": "No records match these filters.",
+    }
+
