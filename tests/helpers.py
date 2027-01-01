@@ -197,6 +197,12 @@ def make_hostile_snapshot(base_dir: str) -> str:
             {"tender_no": "NOAWARD1", "tender_description": "Tender <img src=q>", "agency": HOSTILE_AGENCY,
              "award_date": "7/9/2021", "tender_detail_status": "Awarded to No Suppliers",
              "supplier_name": "Unknown", "awarded_amt": "0"},
+            # Blank supplier on an awarded contract: the insights rollup buckets it
+            # under "(not stated)" (shown because fewer than 5 named suppliers exist).
+            {"tender_no": "BLANKPARTY1", "tender_description": "Blank supplier contract",
+             "agency": "Agency Plain", "award_date": "8/9/2021",
+             "tender_detail_status": "Awarded to Suppliers",
+             "supplier_name": "", "awarded_amt": "5000000"},
         ],
         "sla_tender_results": [
             {"year": "2004", "property_location": "<x>loc</x>", "mode_of_allocation": "<b>mode</b>",
@@ -462,4 +468,166 @@ def full_ui_expectations() -> dict:
             "description": shown, "descriptionFull": description,
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
+        "insights": insights_ui_expectations(),
     }
+
+
+# ---------------------------------------------------------------------------
+# Insights panel: contract-award rollup for the current filter
+#
+# Mirrors contractRollup() / renderInsights() in templates/explorer.html so the
+# headless-browser assertions compare real DOM output against independent
+# Python arithmetic over the committed snapshot.
+
+NOT_STATED_LABEL = "(not stated)"
+INSIGHT_OTHER_LABELS = {"dataset": "datasets", "tender": "tenders", "budget": "budget lines"}
+INSIGHT_EXCLUDED_ORDER = ("dataset", "tender", "budget")
+INSIGHT_EMPTY_TEXT = "No contract awards match this filter."
+
+
+def money_sg(v: float) -> str:
+    """Mirror of money() in templates/explorer.html (S$ B / M / whole)."""
+    a = abs(v)
+    if a >= 1e9:
+        s = "S$%.2fB" % (a / 1e9)
+    elif a >= 1e6:
+        s = "S$%.2fM" % (a / 1e6)
+    else:
+        s = "S$" + "{:,.0f}".format(a)
+    return ("\u2212" if v < 0 else "") + s
+
+
+def rollup_rows(rows: list) -> dict:
+    """Contract-award rollup over ``rows`` (any kinds); only contract rows count.
+
+    Rules, matching the explorer: awarded total and row count over
+    ``kind == "contract"`` rows only; top 5 suppliers by awarded value with a
+    single ``(not stated)`` bucket for blank ``party`` values (placed in the
+    top 5 only when fewer than 5 named suppliers exist); top 5 agencies; ties
+    break by value desc, then name A–Z.
+    """
+    contracts = [r for r in rows if r["kind"] == "contract"]
+    total = sum((r["value"] or 0) for r in contracts)
+    suppliers: dict = {}
+    agencies: dict = {}
+    for r in contracts:
+        party = (r.get("party") or "").strip()
+        label = party or NOT_STATED_LABEL
+        sup = suppliers.setdefault(label, {"name": label, "value": 0.0, "rows": 0,
+                                           "named": bool(party)})
+        sup["value"] += r["value"] or 0
+        sup["rows"] += 1
+        ag = agencies.setdefault(r["agency"], {"name": r["agency"], "value": 0.0, "rows": 0})
+        ag["value"] += r["value"] or 0
+        ag["rows"] += 1
+
+    def rank(entry: dict):
+        return (-entry["value"], entry["name"])
+
+    named = sorted((e for e in suppliers.values() if e["named"]), key=rank)
+    top_suppliers = named[:5]
+    unstated = suppliers.get(NOT_STATED_LABEL)
+    if unstated is not None and len(named) < 5:
+        top_suppliers = sorted(named + [unstated], key=rank)[:5]
+    top_agencies = sorted(agencies.values(), key=rank)[:5]
+    by_kind = {k: sum(1 for r in rows if r["kind"] == k) for k in VIEW_KINDS}
+    other = {k: by_kind[k] for k in INSIGHT_EXCLUDED_ORDER}
+    return {"count": len(contracts), "total": total, "suppliers": top_suppliers,
+            "agencies": top_agencies, "other": other}
+
+
+def expected_insights(**filters) -> dict:
+    """What the insights block should render for these filter values."""
+    exp = expected_filter(**{k: v for k, v in filters.items() if k != "sort"})
+    roll = rollup_rows(exp["rows"])
+    total = roll["total"]
+    count = roll["count"]
+
+    def supplier_row(e: dict) -> dict:
+        share = (e["value"] / total * 100) if total > 0 else 0
+        return {
+            "name": e["name"], "value": e["value"], "valueText": money_sg(e["value"]),
+            "rows": e["rows"], "rowsText": "{:,}".format(e["rows"]),
+            "shareText": "%.1f%%" % share,
+        }
+
+    def agency_row(e: dict) -> dict:
+        return {"name": e["name"], "value": e["value"], "valueText": money_sg(e["value"]),
+                "rows": e["rows"], "rowsText": "{:,}".format(e["rows"])}
+
+    parts = ["{:,} {}".format(roll["other"][k], INSIGHT_OTHER_LABELS[k])
+             for k in INSIGHT_EXCLUDED_ORDER if roll["other"][k] > 0]
+    excluded_text = ("Excluded from this rollup: " + ", ".join(parts) + ".") if parts else ""
+    empty = count == 0
+    return {
+        "empty": empty,
+        "count": count,
+        "total": total,
+        "totalText": money_sg(total),
+        "countText": "{:,}".format(count),
+        "suppliers": [] if empty else [supplier_row(e) for e in roll["suppliers"]],
+        "agencies": [] if empty else [agency_row(e) for e in roll["agencies"]],
+        "excluded": {} if empty else dict(roll["other"]),
+        "excludedText": "" if empty else excluded_text,
+        "emptyText": INSIGHT_EMPTY_TEXT if empty else "",
+    }
+
+
+def insights_ui_expectations() -> list:
+    """Expectation list for the insights assertions in ui_browser_check.mjs full.
+
+    Every number is recomputed from data/2027-01-01 with expected_insights();
+    the sanity assertions pin the committed snapshot.
+    """
+    hdb_agency = "Housing and Development Board"   # the GeBIZ contract agency label
+    hdb = expected_insights(kind="contract", agency=hdb_agency)
+    assert hdb["count"] == 1244, hdb["count"]
+    assert hdb["totalText"] == "S$33.37B", hdb["totalText"]
+    assert len(hdb["suppliers"]) == 5
+    assert hdb["suppliers"][0]["name"] == "NEWCON BUILDERS PTE. LTD.", hdb["suppliers"][0]
+    assert [a["name"] for a in hdb["agencies"]] == [hdb_agency]
+    top_supplier = hdb["suppliers"][0]["name"]
+
+    # The catalogue uses "Housing & Development Board" for its 102 datasets;
+    # the GeBIZ contract rows use "Housing and Development Board". Filtering
+    # contracts by the ampersand label therefore matches no contract awards.
+    amp = expected_insights(kind="contract", agency="Housing & Development Board")
+    assert amp["empty"] and amp["count"] == 0, amp["count"]
+
+    it = expected_insights(kind="contract", cat="IT & digital")
+    assert it["count"] == 2144, it["count"]
+    assert [a["name"] for a in it["agencies"]][:2] == ["Land Transport Authority",
+                                                      "Ministry of Education"]
+
+    allc = expected_insights()
+    assert allc["count"] == 17825 and allc["countText"] == "17,825"
+    assert allc["totalText"] == "S$123.82B", allc["totalText"]
+    assert allc["excluded"] == {"dataset": 5628, "tender": 1228, "budget": 1560}, allc["excluded"]
+    assert "1,228 tenders" in allc["excludedText"] and "1,560 budget lines" in allc["excludedText"]
+
+    # Searching for one supplier narrows the rollup (there is no party filter;
+    # q matches the supplier through the search haystack).
+    narrowed = expected_insights(q=top_supplier, kind="contract", agency=hdb_agency)
+    assert 0 < narrowed["count"] < hdb["count"], narrowed["count"]
+    assert narrowed["total"] <= hdb["total"]
+
+    empty = expected_insights(q="zzzz-no-such-record-xyz")
+    assert empty["empty"] and empty["emptyText"] == INSIGHT_EMPTY_TEXT
+
+    return [
+        {"name": "hdb_contracts", "filters": {"kind": "contract", "agency": hdb_agency},
+         "expected": hdb},
+        {"name": "hdb_ampersand_label_empty",
+         "filters": {"kind": "contract", "agency": "Housing & Development Board"},
+         "expected": amp},
+        {"name": "it_digital_contracts", "filters": {"kind": "contract", "cat": "IT & digital"},
+         "expected": it},
+        {"name": "all_collections", "filters": {}, "expected": allc},
+        {"name": "all_contracts", "filters": {"kind": "contract"},
+         "expected": expected_insights(kind="contract")},
+        {"name": "supplier_search",
+         "filters": {"q": top_supplier, "kind": "contract", "agency": hdb_agency},
+         "expected": narrowed},
+        {"name": "empty_search", "filters": {"q": "zzzz-no-such-record-xyz"},
+         "expected": empty},
+    ]

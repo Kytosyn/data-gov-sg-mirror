@@ -21,7 +21,10 @@ the Vercel project, deploy commands and verification.
 One file, 26,241 records. 7.5 MB, 1.7 MB gzipped. Search everything at once —
 title, agency, category, supplier, reference, note and the dataset
 **description** — filter by collection, agency, category, dataset freshness,
-date range and SGD value, sort, and page through all of it.
+date range and SGD value, sort, and page through all of it. An **insights
+panel** above the table answers the business-development questions for the
+current filter: total contract-award value, the top 5 suppliers (with their
+share of the total) and the top 5 agencies.
 
 | Collection | Records | Source (data.gov.sg dataset) | Publisher | What a row is |
 |---|---|---|---|---|
@@ -47,9 +50,53 @@ newest, oldest, value high→low, value low→high, title, agency.
 | Search across every collection at once | — | ✅ |
 | Search dataset descriptions | — | ✅ descriptions embedded, shown under the title and searched |
 | Filter by staleness | — | ✅ freshness filter, 5 age buckets |
+| Top suppliers and agencies for the current filter | — | ✅ **insights panel**: awarded total, top 5 suppliers with share of total, top 5 agencies — contract awards only |
 | Duplicate detection | — | ✅ 54 names found |
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
 | Change history / snapshot diff | — | ❌ not yet (backlog) |
+
+---
+
+## Insights — who wins the most
+
+The **Insights for this filter** region sits between the controls and the
+results table and is recomputed from every filtered row (`state.rows`, all
+pages, not just the 100 rendered). It rolls up **contract awards only** — SLA
+tenders are monthly rent (`SGD/month`) and budget lines are a different
+measure, so nothing is summed across collections:
+
+- **Awarded total and row count** over the filtered `contract` rows, rendered
+  with the same `money()` formatter as the table (e.g. `S$33.37B` across
+  `1,244` contract award rows).
+- **Top 5 suppliers** by awarded value: supplier, awarded total, row count and
+  share of the awarded total. Ties break by value high→low, then name A–Z; a
+  blank supplier is bucketed under one `(not stated)` line and only appears
+  when fewer than 5 named suppliers exist.
+- **Top 5 agencies** by awarded value: agency, awarded total, row count.
+- When the filtered set also contains other collections, a line states how
+  many rows are excluded, e.g. `Excluded from this rollup: 5,628 datasets,
+  1,228 tenders, 1,560 budget lines.`
+- When no contract awards match, the block shows one sentence — `No contract
+  awards match this filter.` — instead of empty tables.
+
+How to use it for BD questions:
+
+- *Who wins the most at HDB?* Collection = **Contract awards**, Agency =
+  **Housing and Development Board** → read the top 5 suppliers and their
+  shares (NEWCON BUILDERS PTE. LTD. leads with S$1.72B, 5.1% of HDB's
+  S$33.37B in 1,244 awards). Note the GeBIZ contract agency label is
+  "Housing and Development Board"; the catalogue publishes its 102 datasets
+  under "Housing & Development Board".
+- *Which agencies award the most in IT & digital?* Collection = **Contract
+  awards**, Category = **IT & digital** → Land Transport Authority (S$663.24M)
+  and Ministry of Education (S$627.74M) lead.
+- *How do I narrow to one supplier?* There is no supplier dropdown (6,151
+  distinct names); type the supplier into **Search** — `party` is in the search
+  haystack — which narrows both the rows and the insights (e.g. `NEWCON` +
+  Agency = HDB → 8 awards, S$1.72B).
+- Sorting (including value high→low) never changes the insights numbers; the
+  block updates on every filter change and is not an `aria-live` region, so it
+  does not compete with the result-count announcement.
 
 ---
 
@@ -303,9 +350,11 @@ Both modes assert HTTP 200, a served page byte-identical to the repo
 `index.html`, the snapshot date and dataset/record counts in the page matching
 the repo, and every archive file under `/data/<snapshot>/` matching
 `manifest.json` (sha256 and record count); the headless-Chromium check then
-searches, filters, sorts and pages the served page (180 assertions: controls
+searches, filters, sorts and pages the served page (223 assertions: controls
 and labels, ARIA live region, theme emulation, embedded fonts, description
-search, freshness filter, escaping and search latency).
+search, freshness filter, insights panel totals/top-5 tables/sort invariance/
+supplier narrowing/empty state/17,825-award render latency, escaping and
+search latency).
 
 **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app, deployed
 by Vercel from `master` at commit `d5584f9`. `python3 verify_deploy.py --local`
@@ -316,7 +365,8 @@ byte-identical to the repo `index.html` (sha256 `0c82c7d2…6357d57`, 7,461,531
 bytes), snapshot `2027-01-01` with 5,628 datasets / 17,825 contracts / 1,228
 tenders / 1,560 budget lines, the archive `manifest.json` and all five archive
 files match `manifest.json` sha256 and record counts, and 180 headless-Chromium
-assertions pass.
+assertions pass (the suite has since grown to 223 with the insights panel; a
+redeploy from master runs the full set).
 
 ---
 
@@ -346,14 +396,22 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   WebSocket, no npm packages) and exercises search, every filter (including
   freshness), sorting, paging, the empty state, labels/ARIA, theme emulation,
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
-  format tag, description, records) that must render escaped. Skipped with a
-  clear message if Node or Chromium is not installed.
+  format tag, description, records, insights) that must render escaped. Skipped
+  with a clear message if Node or Chromium is not installed.
 - `tests/test_polish.py` — the stage-5 acceptance checks: design-system copies
   against the sha256 manifest, WOFF2-only fonts embedded as data URIs, zero
   colour literals in the product stylesheet, every `var(--kyt-*)` and `kyt-*`
   class defined, `prefers-color-scheme` light/dark with no toggle, WCAG 2.2
   contrast including badge text on translucent fills, labels/ARIA/focus, and
   the escaping hardening (options via `textContent`, fixed format-tag lookup).
+- `tests/test_insights.py` — the BD insights panel: template pins for the
+  "Insights for this filter" region, the "Contract awards only" scope label,
+  the empty-state sentence, the `(not stated)` bucket rule and caption/scoped
+  tables built with DOM APIs; the rollup rules (ties, blank-party bucket,
+  other collections counted but never summed); and the expected awarded
+  totals, top-5 suppliers/shares and top-5 agencies recomputed from
+  `data/2027-01-01/` for HDB contracts, IT & digital, all collections, a
+  supplier search and an empty result.
 - `tests/test_deploy.py` — `vercel.json` is a static no-build config,
   `.vercelignore` leaves exactly the explorer + archive upload set, and
   `verify_deploy.py` passes against that set served over HTTP locally (and

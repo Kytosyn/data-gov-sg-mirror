@@ -200,6 +200,43 @@ function parseCount(text) {
   return Number(String(text).replace(/[^0-9]/g, ""));
 }
 
+// Reads the insights region (#insights) rendered for the current filter:
+// region label, awarded total/count, the excluded-collections line and the two
+// top-5 tables (caption, scoped headers, row cells as text).
+const READ_INSIGHTS = `(() => {
+  const region = document.getElementById("insights");
+  if (!region) return { missing: true };
+  const body = document.getElementById("insights-body");
+  const el = (id) => document.getElementById(id);
+  const tableOf = (id) => {
+    const table = el(id);
+    if (!table) return null;
+    return {
+      caption: (table.querySelector("caption") || { textContent: "" }).textContent.trim(),
+      scopeHeaders: table.querySelectorAll("thead th[scope='col']").length,
+      headers: Array.from(table.querySelectorAll("thead th")).map((th) => th.textContent.trim()),
+      rows: Array.from(table.querySelectorAll("tbody tr")).map((tr) =>
+        Array.from(tr.children).map((td) => td.textContent.trim())),
+    };
+  };
+  const heading = region.querySelector("h2");
+  const emptyEl = body ? body.querySelector(".sgd-insights__empty") : null;
+  return {
+    missing: false,
+    role: region.getAttribute("role") || "",
+    label: region.getAttribute("aria-label") || "",
+    heading: heading ? heading.textContent.trim() : "",
+    text: region.textContent || "",
+    hasScopeLabel: (region.textContent || "").includes("Contract awards only"),
+    emptyText: emptyEl ? emptyEl.textContent.trim() : "",
+    total: el("insights-total") ? el("insights-total").textContent.trim() : null,
+    count: el("insights-count") ? el("insights-count").textContent.trim() : null,
+    excluded: el("insights-excluded") ? el("insights-excluded").textContent.trim() : null,
+    suppliers: tableOf("insights-suppliers"),
+    agencies: tableOf("insights-agencies"),
+  };
+})()`;
+
 async function setFilters(page, filters) {
   const merged = Object.assign({
     q: "", kind: "", agency: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
@@ -504,6 +541,71 @@ async function runFull(page, expect, checks, obs) {
   await checkSort(ascQuery, "asc");
   await checkSort(descQuery, "desc");
 
+  // -- insights: contract-award rollup over the whole filtered set -----------
+  obs.insights = {};
+  const insightStates = {};
+  for (const item of expect.insights || []) {
+    await setFilters(page, item.filters || {});
+    const ins = await page.evaluate(READ_INSIGHTS);
+    insightStates[item.name] = ins;
+    obs.insights[item.name] = {
+      total: ins.total, count: ins.count, excluded: ins.excluded, emptyText: ins.emptyText,
+      suppliers: ins.suppliers ? ins.suppliers.rows.length : null,
+      agencies: ins.agencies ? ins.agencies.rows.length : null,
+    };
+    const prefix = `insights(${item.name}): `;
+    checks.add(prefix + "labelled region, heading and scope label",
+      ins.role === "region" && ins.label === "Insights for this filter" &&
+      ins.heading.length > 0 && ins.hasScopeLabel,
+      `${ins.role} | ${ins.label} | ${ins.heading} | scope=${ins.hasScopeLabel}`);
+    checks.add(prefix + "no NaN / undefined / Infinity",
+      !/NaN|undefined|Infinity/.test(ins.text), ins.text.slice(0, 240));
+    const exp = item.expected;
+    if (exp.empty) {
+      checks.add(prefix + "empty state sentence and no tables",
+        ins.emptyText === exp.emptyText && ins.total === null && ins.count === null &&
+        ins.excluded === null && ins.suppliers === null && ins.agencies === null,
+        `${ins.emptyText} | total=${ins.total} suppliers=${!!ins.suppliers} agencies=${!!ins.agencies}`);
+      continue;
+    }
+    checks.add(prefix + "awarded total and row count",
+      ins.total === exp.totalText && ins.count === exp.countText,
+      `${ins.total} / ${ins.count} vs ${exp.totalText} / ${exp.countText}`);
+    checks.add(prefix + "excluded collections line",
+      exp.excludedText ? ins.excluded === exp.excludedText : ins.excluded === null,
+      `${ins.excluded} vs ${JSON.stringify(exp.excludedText)}`);
+    const wantSup = exp.suppliers.map((s) => [s.name, s.valueText, s.rowsText, s.shareText]);
+    checks.add(prefix + "top 5 suppliers (name, awarded, rows, share)",
+      !!ins.suppliers && ins.suppliers.rows.length <= 5 &&
+      ins.suppliers.caption.startsWith("Top 5 suppliers") && ins.suppliers.scopeHeaders === 4 &&
+      JSON.stringify(ins.suppliers.rows) === JSON.stringify(wantSup),
+      JSON.stringify(ins.suppliers && ins.suppliers.rows) + " vs " + JSON.stringify(wantSup));
+    const wantAg = exp.agencies.map((a) => [a.name, a.valueText, a.rowsText]);
+    checks.add(prefix + "top 5 agencies (name, awarded, rows)",
+      !!ins.agencies && ins.agencies.rows.length <= 5 &&
+      ins.agencies.caption.startsWith("Top 5 agencies") && ins.agencies.scopeHeaders === 3 &&
+      JSON.stringify(ins.agencies.rows) === JSON.stringify(wantAg),
+      JSON.stringify(ins.agencies && ins.agencies.rows) + " vs " + JSON.stringify(wantAg));
+  }
+
+  // Sorting must not change the rollup; a supplier search narrows it.
+  const hdbState = insightStates["hdb_contracts"];
+  const hdbFilters = ((expect.insights || []).find((x) => x.name === "hdb_contracts") || {}).filters || {};
+  const signature = (ins) => JSON.stringify([ins.total, ins.count, ins.excluded,
+    ins.suppliers && ins.suppliers.rows, ins.agencies && ins.agencies.rows]);
+  for (const sort of ["value-asc", "agency-asc", "title-asc"]) {
+    await setFilters(page, Object.assign({}, hdbFilters, { sort }));
+    const ins = await page.evaluate(READ_INSIGHTS);
+    checks.add(`insights: sorting by ${sort} keeps the numbers unchanged`,
+      !!hdbState && signature(ins) === signature(hdbState), signature(ins).slice(0, 220));
+  }
+  const narrowedState = insightStates["supplier_search"];
+  checks.add("insights: filtering by a supplier narrows the rollup",
+    !!hdbState && !!narrowedState &&
+    parseCount(narrowedState.count) < parseCount(hdbState.count) &&
+    narrowedState.suppliers.rows.length <= hdbState.suppliers.rows.length,
+    `${narrowedState && narrowedState.count} < ${hdbState && hdbState.count}`);
+
   // -- dataset row rendering: link, coverage, description, format tag --------
   await setFilters(page, { q: expect.dataset.id, kind: "dataset" });
   const datasetRow = await page.evaluate(`(() => {
@@ -566,6 +668,7 @@ async function runFull(page, expect, checks, obs) {
     ["search_singapore", { q: "singapore" }],
     ["search_multiword", { q: "ministry budget" }],
     ["kind_contract_value_desc", { kind: "contract", sort: "value-desc" }],
+    ["insights_all_contracts_agency_asc", { kind: "contract", sort: "agency-asc" }],
     ["fresh_stale", { kind: "dataset", fresh: "stale" }],
   ];
   obs.timing = {};
@@ -574,6 +677,15 @@ async function runFull(page, expect, checks, obs) {
     obs.timing[name] = Math.round(measured.ms * 10) / 10;
     checks.add(`search speed: ${name} under 1000 ms`, measured.ms < 1000, `${measured.ms.toFixed(1)} ms`);
   }
+  checks.add("insights: largest case (all 17,825 contract awards) renders under 1000 ms",
+    obs.timing["insights_all_contracts_agency_asc"] < 1000,
+    `${obs.timing["insights_all_contracts_agency_asc"]} ms`);
+  await setFilters(page, { kind: "contract" });
+  const largest = await page.evaluate(READ_INSIGHTS);
+  const largestExpected = ((expect.insights || []).find((x) => x.name === "all_contracts") || {}).expected || {};
+  checks.add("insights: largest case awarded total and row count",
+    largest.total === largestExpected.totalText && largest.count === largestExpected.countText,
+    `${largest.total} / ${largest.count} vs ${largestExpected.totalText} / ${largestExpected.countText}`);
   await setFilters(page, {});
 
   // -- console hygiene -------------------------------------------------------
@@ -587,6 +699,31 @@ async function runFixture(page, expect, checks, obs) {
   obs.initial = state;
   checks.equal("fixture total rows", parseCount(state.stats[0]), expect.total);
   checks.equal("fixture rows rendered", state.rowCount, Math.min(100, expect.total));
+
+  // Insights on the hostile fixture: a blank-party contract row and an
+  // ampersand/angle-bracket agency — all rendered as text, never markup.
+  const insightDom = await page.evaluate(`(() => {
+    const region = document.getElementById("insights");
+    return {
+      injected: document.querySelectorAll("#insights img, #insights svg, #insights b, #insights i, #insights u, #insights em, #insights x, #insights script").length,
+      text: region ? region.textContent : "",
+      total: document.getElementById("insights-total") ? document.getElementById("insights-total").textContent.trim() : null,
+      suppliers: document.getElementById("insights-suppliers")
+        ? Array.from(document.querySelectorAll("#insights-suppliers tbody tr"))
+            .map((tr) => Array.from(tr.children).map((td) => td.textContent.trim()))
+        : null,
+    };
+  })()`);
+  obs.insights = { injected: insightDom.injected, total: insightDom.total,
+    suppliers: insightDom.suppliers ? insightDom.suppliers.length : null };
+  checks.equal("no element injected into insights", insightDom.injected, 0);
+  checks.add("insights renders hostile agency and supplier as text",
+    insightDom.text.includes(expect.hostileAgency) && insightDom.text.includes("<i>supplier</i>"),
+    insightDom.text.slice(0, 240));
+  checks.add("insights shows one (not stated) supplier line when fewer than 5 named suppliers exist",
+    insightDom.text.includes("(not stated)"), insightDom.text.slice(0, 240));
+  checks.add("insights awarded total on the hostile fixture",
+    insightDom.total === expect.insightsTotal, `${insightDom.total} vs ${expect.insightsTotal}`);
 
   const dom = await page.evaluate(`({
     injected: document.querySelectorAll("#rows img, #rows svg, #rows b, #rows i, #rows u, #rows em, #rows x, #rows script").length,

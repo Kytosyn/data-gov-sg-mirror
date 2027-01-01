@@ -279,6 +279,28 @@ vanilla JavaScript in the page.
   bucket with its dataset count (`#freshness`), the freshness filter options
   repeat those counts, and every dataset row's age badge explains itself on
   hover/focus.
+- **Insights** (`#insights`, `role="region"`, `aria-label="Insights for this
+  filter"`): a contract-award rollup computed from the whole filtered set
+  (`state.rows`, every page — never the rendered 100) and only over
+  `kind === "contract"` rows, since SLA tenders are monthly rent (`SGD/month`)
+  and budget lines are a different measure. The scope line reads **"Contract
+  awards only"**; heading "Top suppliers and agencies"; awarded total (sum of
+  `value`, `money()` formatted) and row count; two tables (captions "Top 5
+  suppliers by awarded value" / "Top 5 agencies by awarded value", `scope="col"`
+  headers, cells built with DOM APIs and `textContent` — no markup strings):
+  suppliers with awarded total, row count and share of the awarded total
+  (one decimal, e.g. `5.1%`), agencies with awarded total and row count.
+  Ties break by value descending, then name A–Z. Blank `party` values are
+  bucketed under one `(not stated)` line that is shown only when fewer than 5
+  named suppliers exist. When the filtered set also contains dataset, tender
+  or budget rows, a line reports them as excluded (e.g. `Excluded from this
+  rollup: 5,628 datasets, 1,228 tenders, 1,560 budget lines.`). When no
+  contract awards match, the block renders the single sentence `No contract
+  awards match this filter.` — no empty tables and no `NaN`. It updates on
+  every filter change, sorting alone never changes the numbers, and the region
+  is not `aria-live`, so it does not compete with the `#stats` live region.
+  There is no supplier dropdown (6,151 distinct parties): searching a supplier
+  name in `q` narrows both the rows and the rollup.
 - **Stat tiles**: matching count, per-collection counts, agencies seen, total
   records in the archive (`role="status"`, `aria-live="polite"`,
   `aria-atomic="true"`).
@@ -313,9 +335,10 @@ vanilla JavaScript in the page.
   and `scope="col"` headers; buttons carry text; a `<noscript>` fallback
   explains the page needs JavaScript; `theme-color` `#0c0f12`, an inline
   `data:` URI SVG favicon and Open Graph tags live in the head.
-- **Search speed**: filter + sort + the 100-row render run synchronously in one
-  task; measured in headless Chromium over all 26,241 rows, the slowest case
-  (agency sort) is ~53 ms and a typical search is 7–13 ms.
+- **Search speed**: filter + sort + the 100-row render + insights rollup run
+  synchronously in one task; measured in headless Chromium over all 26,241
+  rows, the slowest case (all 17,825 contract awards, agency sort) is ~97 ms
+  and a typical search is 9–27 ms.
 - **Escaping**: option lists are built with `textContent`; the format tag picks
   its badge modifier from a fixed `FMT_BADGE` lookup and renders the text with
   `esc()`; titles, agencies, categories, dates, coverage, descriptions, party,
@@ -379,9 +402,10 @@ paid add-ons):
   checks against the live site. Checks: HTTP 200, served page byte-identical to
   the repo `index.html`, snapshot date and dataset/record counts in the page, archive
   `manifest.json` identical to the repo, every archive file matching manifest
-  sha256 and record count, plus the 180-assertion headless-Chromium UI check
+  sha256 and record count, plus the 223-assertion headless-Chromium UI check
   over HTTP (controls and labels, ARIA live region, theme emulation, embedded
-  fonts, description search, freshness filter, escaping and search latency).
+  fonts, description search, freshness filter, insights panel, escaping and
+  search latency).
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
   Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
   to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on
@@ -414,6 +438,11 @@ suite is `python3 -m unittest discover -s tests -t .`.
   row keeps an empty date and drops out of date-filtered views.
 - Values are not comparable across collections: contract awards are totals,
   SLA figures are monthly rent (`SGD/month`), budget lines are S$ millions
-  scaled to SGD, and fiscal balance lines can be negative.
+  scaled to SGD, and fiscal balance lines can be negative. For this reason the
+  insights rollup sums contract awards only and labels itself "Contract awards
+  only".
+- The insights panel has no supplier filter of its own (6,151 distinct
+  supplier names make a dropdown infeasible): search a supplier name in `q`
+  (it is in the search haystack) to narrow the rollup.
 - See [`AUDIT.md`](AUDIT.md) for the data-quality evidence and
   [`ROADMAP.md`](ROADMAP.md) for what is planned.

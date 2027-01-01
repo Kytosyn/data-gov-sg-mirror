@@ -85,8 +85,9 @@ class HeadlessBrowserTests(unittest.TestCase):
             "hostileDesc": helpers.HOSTILE_DESC,
             "hostileFormat": helpers.HOSTILE_FORMAT,
             "datasetId": "d_evil0001",
+            "insightsTotal": "S$5.00M",
         }
-        self.assertEqual(expect["total"], 8)
+        self.assertEqual(expect["total"], 9)
         result = self.run_ui("fixture", html_path, expect)
         self.assert_ui_ok(result)
 
