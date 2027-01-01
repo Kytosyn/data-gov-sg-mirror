@@ -43,7 +43,13 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SNAPSHOT_NAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-SKIP_DIRS = {".git", ".vercel"}
+# Directory names that are never part of the upload: VCS and Vercel metadata,
+# plus the local-only tooling trees a contributor checkout grows (Python
+# virtualenvs, tox, linter caches, node_modules). ``.vercelignore`` lists the
+# same names, so the Vercel CLI agrees; skipping here means ``upload_files()``
+# never descends into a virtualenv even before reading the ignore rules.
+SKIP_DIRS = {".git", ".vercel", ".venv", "venv", ".tox", ".mypy_cache",
+             ".ruff_cache", "node_modules"}
 
 
 # ---------------------------------------------------------------------------

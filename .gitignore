@@ -3,3 +3,10 @@ __pycache__/
 *.tmp
 .pytest_cache/
 .vercel/
+# Local-only tooling trees: never committed, never uploaded (see .vercelignore).
+.venv/
+venv/
+.tox/
+.mypy_cache/
+.ruff_cache/
+node_modules/
