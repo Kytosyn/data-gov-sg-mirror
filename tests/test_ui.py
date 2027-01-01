@@ -76,6 +76,13 @@ class HeadlessBrowserTests(unittest.TestCase):
         self.assert_ui_ok(result)
         self.assertGreaterEqual(len(result["checks"]), 45)
 
+    def test_award_trend_by_year_matches_yearly_totals(self):
+        """Contract awards by calendar year: rendered rows vs Python yearly_totals()."""
+        expect = helpers.trend_ui_expectations()
+        result = self.run_ui("trend", helpers.INDEX_PATH, expect)
+        self.assert_ui_ok(result)
+        self.assertGreaterEqual(len(result["checks"]), 30)
+
     def test_hostile_strings_are_escaped_in_the_browser(self):
         base = tempfile.mkdtemp(prefix="sg-gov-hostile-", dir=self.tmp)
         snap = helpers.make_hostile_snapshot(base)
