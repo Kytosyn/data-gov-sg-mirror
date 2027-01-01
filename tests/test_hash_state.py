@@ -5,8 +5,8 @@ on paging, clamping, validation) is exercised against real Chromium by
 ``tests/ui_browser_check.mjs hash`` (see ``tests/test_ui.py``). These tests pin
 the contract in the source:
 
-* the hash keys and their order (``q, kind, agency, cat, fresh, dfrom, dto,
-  vmin, vmax, sort, page``), the sort vocabulary and the default sort;
+* the hash keys and their order (``q, kind, agency, cat, fresh, award, dfrom,
+  dto, vmin, vmax, sort, page``), the sort vocabulary and the default sort;
 * empty and default values are omitted (no sort=date-desc, no page=0, no empty
   keys) so the default view has no hash at all;
 * filters and sort rewrite the hash with ``history.replaceState`` (no history
@@ -62,7 +62,7 @@ def listener_block(element_id: str) -> str:
 class HashKeyContractTests(unittest.TestCase):
     def test_hash_keys_and_order(self):
         self.assertEqual(js_list("HASH_KEYS"), [
-            "q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page",
+            "q", "kind", "agency", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort", "page",
         ])
         self.assertEqual(js_list("HASH_KEYS"), helpers.HASH_KEYS)
 
@@ -116,7 +116,7 @@ class HistoryBehaviourTests(unittest.TestCase):
         self.assertIn('writeHash("replace");', body)
         # every filter/sort control goes through apply (replaceState path)
         self.assertIn('addEventListener("input", apply)', TEMPLATE)
-        for control in ("q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"):
+        for control in ("q", "kind", "agency", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort"):
             self.assertIn('"%s"' % control, re.search(
                 r'\["q".*?\]\.forEach\(function \(id\) \{\n    \$\(id\)\.addEventListener\("input", apply\);',
                 TEMPLATE, re.S).group(0), control)
@@ -152,7 +152,7 @@ class HistoryBehaviourTests(unittest.TestCase):
 
     def test_apply_hash_sets_every_control_rebuilds_and_restores_the_page(self):
         body = js_function("applyHash", "raw")
-        for control in ("q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"):
+        for control in ("q", "kind", "agency", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort"):
             self.assertIn('$("%s").value =' % control, body, control)
         self.assertIn("rebuild();", body)
         self.assertIn("state.page = st.page || 0;", body)
@@ -175,6 +175,7 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("AG.indexOf(pair.agency) !== -1", body)
         self.assertIn("CAT.indexOf(pair.cat) !== -1", body)
         self.assertIn("FRESH_KEYS.indexOf(pair.fresh) !== -1", body)
+        self.assertIn("AWARD_STATES.indexOf(pair.award) !== -1", body)
         self.assertIn(r"/^\d{4}-\d{2}-\d{2}$/.test(pair.dfrom)", body)
         self.assertIn(r"/^\d{4}-\d{2}-\d{2}$/.test(pair.dto)", body)
 

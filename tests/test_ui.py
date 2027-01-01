@@ -76,6 +76,13 @@ class HeadlessBrowserTests(unittest.TestCase):
         self.assert_ui_ok(result)
         self.assertGreaterEqual(len(result["checks"]), 45)
 
+    def test_award_status_filter_hides_no_award_tenders(self):
+        """#award: "Awarded only" hides the 639 "No award" GeBIZ tenders."""
+        expect = helpers.award_ui_expectations()
+        result = self.run_ui("award", helpers.INDEX_PATH, expect)
+        self.assert_ui_ok(result)
+        self.assertGreaterEqual(len(result["checks"]), 40)
+
     def test_hostile_strings_are_escaped_in_the_browser(self):
         base = tempfile.mkdtemp(prefix="sg-gov-hostile-", dir=self.tmp)
         snap = helpers.make_hostile_snapshot(base)

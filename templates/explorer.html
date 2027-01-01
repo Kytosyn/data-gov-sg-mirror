@@ -47,6 +47,14 @@ __STYLE__
         <label class="kyt-label" for="fresh">Dataset freshness</label>
         <select id="fresh" class="kyt-select"><option value="">Any freshness</option></select>
       </div>
+      <div class="sgd-field">
+        <label class="kyt-label" for="award">Tender award</label>
+        <select id="award" class="kyt-select">
+          <option value="">Any award status</option>
+          <option value="awarded">Awarded only</option>
+          <option value="noaward">No award only</option>
+        </select>
+      </div>
       <div class="sgd-field sgd-field--wide">
         <label class="kyt-label" for="sort">Sort</label>
         <select id="sort" class="kyt-select">
@@ -284,10 +292,13 @@ __PAYLOAD__
   // URL-encoded key=value pairs, so a view can be shared, reloaded and walked
   // with Back/Forward. Empty and default values are omitted: the default view
   // has no hash at all. Contract: docs/ARCHITECTURE.md "Shareable links".
-  var HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
+  var HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
   var SORTS = ["date-desc", "date-asc", "value-desc", "value-asc", "title-asc", "agency-asc"];
   var DEFAULT_SORT = "date-desc";
   var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
+  // Tender award status filter (#award): the non-default options. "awarded"
+  // drops GeBIZ tenders whose note is "No award"; "noaward" keeps only those.
+  var AWARD_STATES = ["awarded", "noaward"];
 
   var state = { page: 0, rows: [], hash: null };
 
@@ -298,6 +309,7 @@ __PAYLOAD__
       agency: $("agency").value,
       cat: $("cat").value,
       fresh: $("fresh").value,
+      award: $("award").value,
       dfrom: $("dfrom").value,
       dto: $("dto").value,
       vmin: numOrNull($("vmin").value),
@@ -329,6 +341,7 @@ __PAYLOAD__
       agency: $("agency").value,
       cat: $("cat").value,
       fresh: $("fresh").value,
+      award: $("award").value,
       dfrom: $("dfrom").value,
       dto: $("dto").value,
       vmin: numValue("vmin"),
@@ -384,6 +397,7 @@ __PAYLOAD__
     if (pair.agency != null && AG.indexOf(pair.agency) !== -1) out.agency = pair.agency;
     if (pair.cat != null && CAT.indexOf(pair.cat) !== -1) out.cat = pair.cat;
     if (pair.fresh != null && FRESH_KEYS.indexOf(pair.fresh) !== -1) out.fresh = pair.fresh;
+    if (pair.award != null && AWARD_STATES.indexOf(pair.award) !== -1) out.award = pair.award;
     if (pair.dfrom != null && /^\d{4}-\d{2}-\d{2}$/.test(pair.dfrom)) out.dfrom = pair.dfrom;
     if (pair.dto != null && /^\d{4}-\d{2}-\d{2}$/.test(pair.dto)) out.dto = pair.dto;
     if (pair.vmin != null) { var lo = numOrNull(pair.vmin); if (lo != null) out.vmin = lo; }
@@ -404,6 +418,7 @@ __PAYLOAD__
     $("agency").value = st.agency || "";
     $("cat").value = st.cat || "";
     $("fresh").value = st.fresh || "";
+    $("award").value = st.award || "";
     $("dfrom").value = st.dfrom || "";
     $("dto").value = st.dto || "";
     $("vmin").value = st.vmin != null ? String(st.vmin) : "";
@@ -466,6 +481,12 @@ __PAYLOAD__
       if (f.cat && r.cat !== f.cat) continue;
       if (f.dfrom && r.date < f.dfrom) continue;
       if (f.dto && r.date > f.dto) continue;
+      // Tender award status (#award), keyed on the row's note: "No award" is the
+      // GeBIZ status for a tender that closed without an award. Contract, budget
+      // and dataset rows are never touched.
+      var noAward = r.kind === "tender" && r.note === "No award";
+      if (f.award === "awarded" && noAward) continue;
+      if (f.award === "noaward" && !noAward) continue;
       if (valActive) {
         if (r.value == null) continue;
         if (f.vmin != null && r.value < f.vmin) continue;
@@ -539,7 +560,7 @@ __PAYLOAD__
     $("next").disabled = state.page >= pages - 1;
   }
 
-  ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
+  ["q", "kind", "agency", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
     $(id).addEventListener("input", apply);
   });
   // Paging adds a history entry (pushState) so Back walks the pages; the hash

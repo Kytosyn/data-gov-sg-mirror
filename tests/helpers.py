@@ -298,7 +298,7 @@ def view_rows() -> list:
 
 
 def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = "",
-                    fresh: str = "", dfrom: str = "", dto: str = "",
+                    fresh: str = "", award: str = "", dfrom: str = "", dto: str = "",
                     vmin: str = "", vmax: str = "") -> dict:
     """Counts the explorer should show for these filter values (no sorting)."""
     terms = [t for t in (q or "").lower().split() if t]
@@ -317,6 +317,13 @@ def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = ""
         if dfrom and r["date"] < dfrom:
             continue
         if dto and r["date"] > dto:
+            continue
+        # Tender award status (#award), mirrors rebuild() in templates/explorer.html:
+        # "awarded" drops tenders whose note is "No award", "noaward" keeps only them.
+        no_award = r["kind"] == "tender" and r["note"] == "No award"
+        if award == "awarded" and no_award:
+            continue
+        if award == "noaward" and not no_award:
             continue
         if vmin_f is not None or vmax_f is not None:
             if r["value"] is None:
@@ -469,11 +476,11 @@ def full_ui_expectations() -> dict:
 # Shareable deep links (URL hash): expectation object for the "hash" UI mode
 #
 # The view is encoded in location.hash as URL-encoded key=value pairs:
-#   q, kind, agency, cat, fresh, dfrom, dto, vmin, vmax, sort, page
-# Empty and default values are omitted (empty q/kind, sort=date-desc, page=0).
+#   q, kind, agency, cat, fresh, award, dfrom, dto, vmin, vmax, sort, page
+# Empty and default values are omitted (empty q/kind/award, sort=date-desc, page=0).
 # ---------------------------------------------------------------------------
 
-HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
+HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "award", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
 HASH_DEFAULT_SORT = "date-desc"
 
 
@@ -533,5 +540,69 @@ def hash_ui_expectations() -> dict:
         "stale": stale["total"],
         "cat": cat,
         "catContracts": cat_contracts["total"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Tender award status filter (#award): expectation object for the "award" UI mode
+# ---------------------------------------------------------------------------
+
+def award_ui_expectations() -> dict:
+    """Expectation object for ``ui_browser_check.mjs award``.
+
+    Pins the tender award-status filter: the 639 GeBIZ tenders with note
+    ``No award`` (no value, no party) can be hidden (``awarded``) or isolated
+    (``noaward``); contract, budget and dataset rows are never touched. Every
+    count comes from ``expected_filter()`` over the committed snapshot.
+    """
+    payload = snapshot()["payload"]
+    meta = payload["META"]
+    total = len(payload["D"]) + len(payload["R"])
+
+    default = expected_filter()
+    awarded = expected_filter(award="awarded")
+    noaward = expected_filter(award="noaward")
+    tenders = expected_filter(kind="tender")
+    awarded_tenders = expected_filter(kind="tender", award="awarded")
+    noaward_tenders = expected_filter(kind="tender", award="noaward")
+
+    assert total == 26241, total
+    assert default["total"] == 26241, default["total"]
+    assert default["byKind"]["tender"] == 1228, default["byKind"]["tender"]
+    assert awarded["total"] == 25602, awarded["total"]
+    assert awarded["byKind"]["tender"] == 589, awarded["byKind"]["tender"]
+    # only the "No award" tenders drop out: no other collection moves
+    assert default["total"] - awarded["total"] == 639
+    for kind in ("dataset", "contract", "budget"):
+        assert awarded["byKind"][kind] == default["byKind"][kind], kind
+    assert noaward["total"] == 639, noaward["total"]
+    assert noaward["byKind"] == {"dataset": 0, "contract": 0, "tender": 639, "budget": 0}, noaward["byKind"]
+    assert all(r["value"] is None for r in noaward["rows"])
+    assert all(r["kind"] == "tender" and r["note"] == "No award" for r in noaward["rows"])
+    # the 589 kept tenders are the SLA results: all monthly rents, 521 numeric
+    assert tenders["total"] == 1228, tenders["total"]
+    assert awarded_tenders["total"] == 589, awarded_tenders["total"]
+    assert all(r["unit"] == "SGD/month" for r in awarded_tenders["rows"])
+    numeric = sum(1 for r in awarded_tenders["rows"] if r["value"] is not None)
+    assert numeric == 521, numeric
+    assert noaward_tenders["total"] == 639
+
+    def pages(count: int) -> int:
+        return max(1, (count + 99) // 100)
+
+    return {
+        "meta": meta,
+        "initialMatching": total,
+        "defaultTotal": default["total"],
+        "defaultPages": pages(default["total"]),
+        "defaultTenders": default["byKind"]["tender"],
+        "awardedTotal": awarded["total"],
+        "awardedPages": pages(awarded["total"]),
+        "awardedTenders": awarded["byKind"]["tender"],
+        "awardedTenderPages": pages(awarded_tenders["total"]),
+        "awardedTenderNumeric": numeric,
+        "awardedByKind": awarded["byKind"],
+        "noawardTotal": noaward["total"],
+        "noawardPages": pages(noaward["total"]),
     }
 

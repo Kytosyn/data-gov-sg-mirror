@@ -260,9 +260,22 @@ vanilla JavaScript in the page.
   dataset freshness `fresh` (`fresh` ≤ 30 days, `recent` 31–90, `aging` 91–365,
   `old` 1–2 years, `stale` > 2 years; records have no age and drop out when a
   bucket is selected), `agency`, `cat` (category — formats for dataset rows,
-  classifier/sector for record rows), date range `dfrom` / `dto` (ISO date
-  comparison), and SGD value range `vmin` / `vmax` (numeric rows only; blanks
-  are excluded when a value filter is active).
+  classifier/sector for record rows), tender award status `award`, date range
+  `dfrom` / `dto` (ISO date comparison), and SGD value range `vmin` / `vmax`
+  (numeric rows only; blanks are excluded when a value filter is active).
+- **Tender award filter** (`award`, keyed on the row's `note`): any award
+  status (default, no filter), `awarded` — drop rows with `kind === "tender"`
+  and `note === "No award"`, or `noaward` — keep only those rows. Contract,
+  budget and dataset rows are never touched. The GeBIZ note vocabulary comes
+  from `tender_detail_status`: `Awarded to Suppliers` (9,294 contract rows),
+  `Awarded by Items` (7,845), `Award by interface record` (686), and the
+  no-award tenders normalised to `No award` (639 rows, no value, no party —
+  `Awarded to No Suppliers` in the source). SLA tender rows carry the mode of
+  allocation as their note instead: `Tender` (534), `Rent Direct` (44),
+  `Auction` (7), `Tender (Ideas Tender Scheme)` (2), `Limited Tender` (1),
+  `E-bidding` (1). So the default view has 26,241 rows / 1,228 tenders,
+  `awarded` 25,602 rows / 589 tenders (521 with an `SGD/month` rent), and
+  `noaward` 639 rows, all tenders, all without a value.
 - **Sort** (`sort`): `date-desc` (default, newest first), `date-asc`,
   `value-desc`, `value-asc`, `title-asc`, `agency-asc`. Title and agency sorts
   compare precomputed lower-cased keys.
@@ -270,9 +283,9 @@ vanilla JavaScript in the page.
   Z · page N of M" line; no row cutoff.
 - **Shareable links**: the view (filters, sort, page) is mirrored into
   `location.hash` as URL-encoded `key=value` pairs joined with `&`, in the
-  order `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
-  `sort`, `page` — so a filtered view can be copied, shared and reloaded (see
-  §6.2).
+  order `q`, `kind`, `agency`, `cat`, `fresh`, `award`, `dfrom`, `dto`, `vmin`,
+  `vmax`, `sort`, `page` — so a filtered view can be copied, shared and
+  reloaded (see §6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
   `deprecated` badge; record rows show reference · party · note underneath),
@@ -333,9 +346,9 @@ The view lives in `location.hash` so a business-development user can send a
 colleague "LTA contract awards, value high→low, 2025 only" as one URL.
 
 - **Encoding**: URL-encoded `key=value` pairs joined with `&`, emitted in this
-  order: `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
-  `sort`, `page`. Values are `encodeURIComponent`-encoded, so an agency with
-  spaces becomes `agency=Land%20Transport%20Authority`.
+  order: `q`, `kind`, `agency`, `cat`, `fresh`, `award`, `dfrom`, `dto`, `vmin`,
+  `vmax`, `sort`, `page`. Values are `encodeURIComponent`-encoded, so an agency
+  with spaces becomes `agency=Land%20Transport%20Authority`.
 - **Omission**: empty values, the default sort (`sort=date-desc`) and page 0
   (`page=0`) are left out, so the default view has no hash at all and the bare
   URL stays clean. Clearing every filter returns to the bare URL.
@@ -347,17 +360,21 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   the form controls are set, the filtered list is rebuilt and the page
   restored; the page number has no effect on the result set.
 - **Validation**: unknown keys are ignored; an unknown `sort` falls back to
-  `date-desc`; `kind`, `agency`, `cat` and `fresh` must be in the page's own
-  vocabulary (otherwise ignored); `dfrom` / `dto` must match `YYYY-MM-DD`;
-  non-numeric or negative `vmin`, `vmax` and `page` are treated as unset and
-  never produce `NaN`; a `page` past the last page clamps to the last page
-  (`render()` clamps `state.page` to `pages - 1`).
+  `date-desc`; `kind`, `agency`, `cat`, `fresh` and `award` must be in the
+  page's own vocabulary (otherwise ignored); `dfrom` / `dto` must match
+  `YYYY-MM-DD`; non-numeric or negative `vmin`, `vmax` and `page` are treated
+  as unset and never produce `NaN`; a `page` past the last page clamps to the
+  last page (`render()` clamps `state.page` to `pages - 1`).
 - **Example**:
-  `index.html#q=lta&kind=contract&dfrom=2025-01-01&sort=value-desc&page=1`.
+  `index.html#q=lta&kind=contract&dfrom=2025-01-01&sort=value-desc&page=1`,
+  `index.html#kind=tender&award=awarded` (SLA tender results only).
 - **Pinned by**: `tests/test_hash_state.py` (keys, omission, replaceState /
   pushState, validation, docs) and the `hash` mode of
   `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
-  URLs, Next, reload on page 2, Back/Forward, clamping).
+  URLs, Next, reload on page 2, Back/Forward, clamping). The `award` mode pins
+  the tender award filter and its `award` hash key: `#award=awarded`,
+  `#award=noaward`, `#kind=tender&award=awarded`, `#award=noaward&page=1`, and
+  an unknown `award` value falling back to the unfiltered view.
 
 ---
 

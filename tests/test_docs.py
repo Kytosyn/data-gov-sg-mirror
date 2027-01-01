@@ -147,7 +147,7 @@ class ArchitectureDocTests(unittest.TestCase):
         for sort in sorts:
             self.assertIn("`%s`" % sort, self.flat, sort)
 
-        for control in ("q", "kind", "agency", "cat", "fresh", "sort", "dfrom", "dto", "vmin", "vmax"):
+        for control in ("q", "kind", "agency", "cat", "fresh", "award", "sort", "dfrom", "dto", "vmin", "vmax"):
             self.assertIn("`%s`" % control, self.flat, control)
 
         # The search haystack in the template covers these seven fields.
