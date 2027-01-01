@@ -264,6 +264,57 @@ def normalise_sla(rows: list) -> list:
     return out
 
 
+# ---------------------------------------------------------------------------
+# Budget line agency attribution (spending ministry).
+#
+# The MOF Government Total Expenditure dataset names the spending unit in its
+# `ministry` column with the bare ministry name ("Health", "Trade and
+# Industry", "Prime Minister's Office", "Organs of State"). Attributing the
+# record to the *publisher* (Ministry of Finance) hid the ministry in the
+# explorer's Agency filter: every budget line landed under one agency.
+#
+# So the record's `agency` is the spending ministry's agency-level name:
+#   * the ministry's own existing "Ministry of <X>" agency string when one
+#     exists in the snapshot;
+#   * for National Development, Trade and Industry and Prime Minister's
+#     Office, the parent agency ("Ministry of Trade & Industry" keeps the "&"
+#     the GeBIZ strings use — this is the same parent naming the GeBIZ
+#     roll-up uses);
+#   * Organs of State has no agency string in the snapshot, so it is its own
+#     agency value and stays filterable.
+# An unlisted ministry name falls back to itself (trimmed), and a blank one to
+# the publisher. Whole-of-government fiscal lines (normalise_fiscal) stay at
+# the publisher, Ministry of Finance — they are not a ministry's spend. The
+# source publisher is still shown in the source list, footer and NOTICE.
+BUDGET_MINISTRY_AGENCY = {
+    "Culture, Community and Youth": "Ministry of Culture, Community and Youth",
+    "Defence": "Ministry of Defence",
+    "Digital Development and Information": "Ministry of Digital Development and Information",
+    "Education": "Ministry of Education",
+    "Finance": "Ministry of Finance",
+    "Foreign Affairs": "Ministry of Foreign Affairs",
+    "Health": "Ministry of Health",
+    "Home Affairs": "Ministry of Home Affairs",
+    "Law": "Ministry of Law",
+    "Manpower": "Ministry of Manpower",
+    "National Development": "Ministry of National Development",
+    "Organs of State": "Organs of State",
+    "Prime Minister's Office": "Prime Minister's Office",
+    "Social and Family Development": "Ministry of Social and Family Development",
+    "Sustainability and the Environment": "Ministry of Sustainability and the Environment",
+    "Trade and Industry": "Ministry of Trade & Industry",
+    "Transport": "Ministry of Transport",
+}
+
+
+def budget_agency(ministry: str) -> str:
+    """Agency value for an expenditure budget line (see BUDGET_MINISTRY_AGENCY)."""
+    name = (ministry or "").strip()
+    if not name:
+        return sources.BY_KEY["government_total_expenditure"]["publisher"]
+    return BUDGET_MINISTRY_AGENCY.get(name, name)
+
+
 def normalise_expenditure(rows: list) -> list:
     out = []
     for r in rows:
@@ -275,7 +326,7 @@ def normalise_expenditure(rows: list) -> list:
         out.append({
             "kind": "budget",
             "title": f"{ministry}: {kind} expenditure, FY{fy} ({basis})",
-            "agency": sources.BY_KEY["government_total_expenditure"]["publisher"],
+            "agency": budget_agency(ministry),
             "category": (r.get("sector") or "").strip(),
             "date": f"{fy}-04-01" if re.fullmatch(r"\d{4}", fy) else "",
             "value": None if millions is None else _number(str(millions * 1_000_000)),
@@ -288,6 +339,7 @@ def normalise_expenditure(rows: list) -> list:
 
 
 def normalise_fiscal(rows: list) -> list:
+    """Whole-of-government fiscal lines: agency stays the publisher (MoF)."""
     out = []
     for r in rows:
         year = (r.get("year_of_balance") or "").strip()

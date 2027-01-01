@@ -208,10 +208,20 @@ Steps:
      `No Award` become an empty party.
    - Expenditure rows: title `"<ministry>: <type> expenditure, FY<year> (<basis>)"`,
      date `<FY>-04-01` (Singapore's financial year starts 1 April), category =
-     source `sector`, value = S$ millions × 1,000,000.
+     source `sector`, value = S$ millions × 1,000,000, and `agency` = the
+     **spending ministry's** agency-level name (`build.py::BUDGET_MINISTRY_AGENCY`,
+     `budget_agency`): the 17 `ministry` values in the snapshot resolve to 13
+     existing `Ministry of <X>` agency strings, the parent agencies `Ministry of
+     National Development`, `Ministry of Trade & Industry` (with `&`) and
+     `Prime Minister's Office`, and `Organs of State` (no agency string exists
+     for it, so it is its own agency value). An unlisted ministry name falls back
+     to itself, a blank one to the publisher. The publisher (Ministry of
+     Finance) remains in the source list, footer and `NOTICE`.
    - Fiscal rows: title `"<item>: <category>, <year> (<basis>)"`, date
      `<year>-01-01`, category = source `category`, value = S$ millions ×
-     1,000,000.
+     1,000,000, and `agency` = **Ministry of Finance** (the publisher): these
+     are whole-of-government Revenue / Balance / Expenditure lines, not a
+     ministry's spend.
    - Records are sorted by kind order (`contract`, `tender`, `budget`), date,
      reference, title, value.
 3. **Derive the procurement category** with `build.py::CATEGORY_RULES`: the
