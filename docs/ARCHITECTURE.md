@@ -319,7 +319,8 @@ vanilla JavaScript in the page.
   `aria-atomic="true"`).
 - **Keyboard**: every control is labelled and reachable, focus is visible, and
   `/` focuses the search box when focus is not already inside a control.
-- **Not in the explorer yet**: snapshot diff / change history (backlog).
+- **Not in the explorer yet**: change history between snapshots — reported by
+  the CLI instead (`python3 diff_snapshots.py FROM TO`, §7), not in the page.
 
 ### 6.1 Design system, theme and accessibility
 
@@ -399,10 +400,30 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   (backlog: a scheduled refresh), so a cycle is the manual runbook in
   [`REFRESH.md`](REFRESH.md): drift pre-flight → new dated snapshot → build →
   checks → PR. The snapshot date is the SGT date of the run (Asia/Singapore,
-  or `--date`), and every snapshot is stated next to every figure.
+  or `--date`), and every snapshot is stated next to every figure. Comparing
+  two snapshots is `python3 diff_snapshots.py` (see **Change history** below).
 - **Snapshots are kept.** Each run writes a new `data/<date>/` directory; old
   snapshots are never rewritten by a later date and are all committed. The
   explorer is always built from the latest one.
+- **Change history** (offline, `diff_snapshots.py`): the command
+  `python3 diff_snapshots.py FROM TO` compares two dated snapshots — snapshot
+  dates under `data/` or directory paths; with no arguments the two most recent
+  snapshots under `data/`. Exit 2 when fewer than two snapshots exist, a path
+  is missing or has no `catalogue.json`. It diffs the catalogue keyed by
+  `datasetId` (added /
+  removed datasets, changed fields old → new out of `name`,
+  `managedByAgencyName`, `format`, `lastUpdatedAt`, `isDeprecated`,
+  `coverageStart`, `coverageEnd`, `description`; per-agency breakdown) and,
+  for each source key in both `manifest.json` `sources` (the CSV path comes
+  from the manifest), the data rows as tuples over the sorted union of both
+  headers, differenced as a multiset (duplicates counted; added = only in TO,
+  removed = only in FROM). Added `gebiz_procurement` rows are normalised with
+  `build.normalise_gebiz` (one parser: `build.read_csv_rows` is the shared CSV
+  decoder) into a count, total SGD value and the top 5 new awards by value; a
+  source in only one snapshot is a whole-source add/remove. The markdown report
+  on stdout is deterministic (sorted, no timestamp, byte-identical across
+  runs) with `## Catalogue`, `## Contracts and other sources` and the summary
+  line; `--json PATH` writes the same data with sorted keys.
 - **Drift pre-flight**: `python3 refresh.py --check-drift` is read-only and
   costs one request — catalogue listing page 1 only, reading `data.pages` and
   `data.totalRowCount` and comparing them with the latest snapshot's
@@ -493,8 +514,11 @@ suite is `python3 -m unittest discover -s tests -t .`.
   runbook is run (weekly recommended, monthly minimum). The drift pre-flight
   compares catalogue counts only, so dataset edits that keep `pages` and
   `totalRowCount` equal are caught by refreshing on the cadence, not by the
-  pre-flight. No snapshot diff or change history tool yet (backlog); two
-  snapshots can be compared with `diff` on `data/<date>/catalogue.json` by hand.
+  pre-flight.
+- Change history is a CLI tool (`python3 diff_snapshots.py FROM TO`, `--json
+  PATH`), not a view in the explorer: the page itself shows one snapshot. The
+  archive carries a single committed snapshot (`data/2027-01-01`), so a real
+  diff needs a second `refresh.py` run or two snapshot paths.
 - Procurement categories are a keyword heuristic, not the publisher's taxonomy.
 - Coverage dates are missing for much of the catalogue (see the README data
   quality findings); where a source leaves a date missing or unparseable the

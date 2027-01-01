@@ -88,7 +88,7 @@ index.html#parent=Ministry%20of%20Finance
 | Deprecated datasets flagged | API field only | ✅ shown on the row |
 | Shareable deep links | — | ✅ filters, sort and page live in the URL hash |
 | Parent-agency filter (ministry roll-up) | — | ✅ 113 agency strings roll up to 90 parents |
-| Change history / snapshot diff | — | ❌ not yet (backlog) |
+| Change history / snapshot diff | — | ✅ `python3 diff_snapshots.py <FROM> <TO>` — datasets added / removed / changed, new contract awards with value |
 
 ---
 
@@ -311,6 +311,46 @@ commands, checks and PR step are in [`docs/REFRESH.md`](docs/REFRESH.md); the
 pipeline, snapshot layout and API rate limits are in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+### Change history
+
+`diff_snapshots.py` compares two dated snapshots — what changed between them —
+offline and stdlib-only:
+
+```bash
+python3 diff_snapshots.py 2026-12-01 2027-01-01      # snapshot dates under data/ (or directory paths)
+python3 diff_snapshots.py                             # the two most recent snapshots under data/
+python3 diff_snapshots.py FROM TO --json diff.json    # also write the machine-readable result
+```
+
+The markdown report goes to stdout: a one-line summary
+(`5 datasets added, 2 removed, 2 changed; 8 new contract awards worth S$104,553,500`),
+then `## Catalogue` and `## Contracts and other sources`.
+
+- **Catalogue** — datasets keyed by `datasetId`: added and removed datasets
+  (name, agency, format), changed datasets field by field out of `name`,
+  `managedByAgencyName`, `format`, `lastUpdatedAt`, `isDeprecated`,
+  `coverageStart`, `coverageEnd` and `description` (old → new), and a per-agency
+  breakdown of the added and removed datasets (count descending, then agency A–Z).
+- **Contracts and other sources** — for every source key present in both
+  snapshots' `manifest.json` `sources` (the CSV path comes from the manifest), the
+  added and removed data rows. Rows are compared as tuples over the sorted union
+  of both CSV headers and differenced as a multiset, so duplicate rows are counted
+  rather than collapsed. For the added `gebiz_procurement` rows the contract awards
+  are normalised with `build.normalise_gebiz` (the same rules as the explorer) and
+  reported as a count, a total SGD value and the top 5 new awards by value
+  (description, agency, supplier, award date, value). A source present in only one
+  snapshot is reported as a whole-source add or remove, not as a row diff.
+- **Deterministic** — everything is sorted, no wall-clock time is read: repeated
+  runs are byte-identical and end with a newline. `--json` writes the same data
+  with sorted keys. Exit status **2** (with a message on stderr) means fewer than
+  two snapshots exist, a snapshot path is missing or has no `catalogue.json`, or a
+  manifest source file is missing.
+
+The committed archive holds a single snapshot (`data/2027-01-01`), so with no
+arguments the tool asks for a second one (`need two dated snapshots…`, exit 2)
+until the next `refresh.py` run; pass two snapshot dates or directory paths to
+compare explicit snapshots. Tests: `tests/test_diff.py`.
+
 ---
 
 ## Design, theme and accessibility
@@ -424,6 +464,14 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
 - `tests/test_snapshots.py` — the committed snapshot: manifest sha256/counts,
   catalogue schema, counts, age buckets, formats, record schema, `build.py`
   determinism (byte-identical `index.html`, `--check`), embedded payload.
+- `tests/test_diff.py` — `diff_snapshots.py` against two synthetic snapshots
+  under `tests/fixtures/snapshots/` (`2026-12-01` → `2027-02-01`): catalogue
+  added/removed/changed classification with field-level old → new values,
+  per-agency breakdown, multiset row add/remove including a duplicated row,
+  top-5 new contract awards and their total, a source present in one snapshot
+  only, the `--json` schema with sorted keys, byte-identical repeat runs and
+  the exit-2 error cases; plus a diff of the committed `data/2027-01-01`
+  against a temp copy with one dataset edited and one award row appended.
 - `tests/test_build.py` — date and number parsing, the keyword category
   classifier, normalisation per source, payload encoding, escaping of hostile
   data strings (`<>&"`, `</script>`).
@@ -492,6 +540,10 @@ Chromium, and pytest's `-rs` summary prints the skip reason.
 - `build.py` — deterministic snapshot → `index.html` builder (`--check` mode)
 - `refresh.py` — fetches the catalogue + four source datasets into `data/<date>/`, then builds;
   `--check-drift` is the read-only pre-flight (one request, exit 0 / 1 / 2)
+- `diff_snapshots.py` — change history between two dated snapshots: catalogue
+  added / removed / changed datasets, per-agency breakdown, row-level source
+  diff and new contract awards with value (`--json PATH` for the machine-readable
+  result)
 - `sources.py` — the source registry (dataset ids, publishers, endpoints)
 - `templates/explorer.html` — page template (markup + JS) the builder fills in
 - `templates/explorer.css` — product stylesheet: page furniture only, no colour literals
@@ -504,7 +556,8 @@ Chromium, and pytest's `-rs` summary prints the skip reason.
   `gebiz_procurement.csv`, `sla_tender_results.csv`,
   `government_total_expenditure.csv` and `government_fiscal_position.csv`
   (verbatim downloads)
-- `tests/` — offline test suite, `tests/fixtures/api/` recorded API fixtures and
+- `tests/` — offline test suite, `tests/fixtures/api/` recorded API fixtures,
+  `tests/fixtures/snapshots/` the synthetic snapshot pair for the diff tests and
   `tests/ui_browser_check.mjs` headless-browser driver
 - `.github/workflows/ci.yml` — GitHub Actions CI: `build.py --check` + `pytest`
   on push/PR to `master`
