@@ -1,0 +1,42 @@
+{
+  "catalogue": {
+    "file": "catalogue.json",
+    "pages": 1,
+    "records": 6,
+    "sha256": "e29de3af16ac065259dfa665de7eb0ca3b031abd2a9aa87751d56a06f46ace82",
+    "url": "https://api-production.data.gov.sg/v2/public/api/datasets?page={page}"
+  },
+  "generatedBy": "refresh.py",
+  "licence": "Singapore Open Data Licence version 1.0",
+  "licenceUrl": "https://data.gov.sg/open-data-licence",
+  "snapshot": "2026-12-01",
+  "sources": {
+    "gebiz_procurement": {
+      "datasetId": "d_acde1106003906a75c3fa052592f2fcb",
+      "file": "sources/gebiz_procurement.csv",
+      "publisher": "Ministry of Finance",
+      "records": 7,
+      "sha256": "78c5f08c8b40e43bd2b312579117a91575fa03af92b22b10d85390fd7fff0b36",
+      "title": "Government Procurement via GeBIZ",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_acde1106003906a75c3fa052592f2fcb/initiate-download"
+    },
+    "government_fiscal_position": {
+      "datasetId": "d_0f0800a6b2b4b391daffcd88b2cc97fd",
+      "file": "sources/government_fiscal_position.csv",
+      "publisher": "Ministry of Finance",
+      "records": 2,
+      "sha256": "5aaf47ac5b70ca19b4f764d52f986542e0e098d55f948180d8719003432012b4",
+      "title": "Government Fiscal Position",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/initiate-download"
+    },
+    "sla_tender_results": {
+      "datasetId": "d_2057d332317dd0d045e392fe4e9aca57",
+      "file": "sources/sla_tender_results.csv",
+      "publisher": "Singapore Land Authority",
+      "records": 2,
+      "sha256": "3404a15a4834869ec58b8ecfe12ee49cf36d2e559f01e9eda6dc15fe30fc335a",
+      "title": "SLA Tender and Bidding Results Information",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_2057d332317dd0d045e392fe4e9aca57/initiate-download"
+    }
+  }
+}

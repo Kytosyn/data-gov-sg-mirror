@@ -181,10 +181,22 @@ def load_manifest(snapshot_dir: str) -> dict:
         return json.load(fh)
 
 
+def read_csv_rows(path: str) -> tuple:
+    """Read a source CSV the way the build does (utf-8-sig, DictReader).
+
+    Returns ``(fieldnames, rows)``: the header names and a list of row dicts in
+    file order. Shared with ``diff_snapshots.py`` so there is one CSV decoder.
+    """
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        reader = csv.DictReader(fh)
+        rows = list(reader)
+        fieldnames = list(reader.fieldnames or [])
+    return fieldnames, rows
+
+
 def _read_csv(snapshot_dir: str, key: str):
     path = os.path.join(snapshot_dir, "sources", sources.BY_KEY[key]["file"])
-    with open(path, newline="", encoding="utf-8-sig") as fh:
-        return list(csv.DictReader(fh))
+    return read_csv_rows(path)[1]
 
 
 def normalise_datasets(rows: list, snapshot_date: dt.date) -> list:

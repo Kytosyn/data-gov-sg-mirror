@@ -1,0 +1,16 @@
+tender_no,tender_description,agency,award_date,tender_detail_status,supplier_name,awarded_amt
+GB-0001,Supply of office chairs,Agency One,1/2/2026,Awarded to Suppliers,Chair Co,10000
+GB-0002,Cleaning services for 2026,Agency One,15/3/2026,Awarded to Suppliers,Clean Co,500000
+GB-0003,Tender closed with no award,Agency Two,2/4/2026,Awarded to No Suppliers,Unknown,0
+GB-0005,Duplicate stable row,Agency Three,4/6/2026,Awarded to Suppliers,Dup Co,2500
+GB-0005,Duplicate stable row,Agency Three,4/6/2026,Awarded to Suppliers,Dup Co,2500
+GB-0006,Extra copy row,Agency One,5/7/2026,Awarded to Suppliers,Copy Co,1000
+GB-0006,Extra copy row,Agency One,5/7/2026,Awarded to Suppliers,Copy Co,1000
+GB-0007,Cloud hosting platform,Agency One,10/1/2027,Awarded to Suppliers,Cloud Co,3500000
+GB-0008,Road resurfacing works,Agency Two,12/1/2027,Awarded to Suppliers,Works Co,75000000
+GB-0009,Hospital medical supplies,Agency Three,14/1/2027,Awarded to Suppliers,Meds Co,12800000
+GB-0010,Office stationery,Agency One,15/1/2027,Awarded to Suppliers,Stationery Co,2500
+GB-0011,Network equipment,Agency Two,16/1/2027,Awarded to Suppliers,Net Co,12800000
+GB-0012,Training courses,Agency Three,17/1/2027,Awarded to Suppliers,Train Co,450000
+GB-0013,Consultancy with no award,Agency One,18/1/2027,Awarded to No Suppliers,Unknown,0
+GB-0014,Award without amount,Agency Two,19/1/2027,Awarded to Suppliers,Mystery Co,

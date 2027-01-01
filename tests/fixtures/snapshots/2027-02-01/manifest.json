@@ -1,0 +1,42 @@
+{
+  "catalogue": {
+    "file": "catalogue.json",
+    "pages": 1,
+    "records": 9,
+    "sha256": "2ab895cbf4587de9192a8ec17be9d082e30de14606a8e6ba11e197b85d00ea96",
+    "url": "https://api-production.data.gov.sg/v2/public/api/datasets?page={page}"
+  },
+  "generatedBy": "refresh.py",
+  "licence": "Singapore Open Data Licence version 1.0",
+  "licenceUrl": "https://data.gov.sg/open-data-licence",
+  "snapshot": "2027-02-01",
+  "sources": {
+    "gebiz_procurement": {
+      "datasetId": "d_acde1106003906a75c3fa052592f2fcb",
+      "file": "sources/gebiz_procurement.csv",
+      "publisher": "Ministry of Finance",
+      "records": 15,
+      "sha256": "4f02d9980cdf623e01de4b919e67fe60bb254611a018ed49496b342e1c8dded2",
+      "title": "Government Procurement via GeBIZ",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_acde1106003906a75c3fa052592f2fcb/initiate-download"
+    },
+    "government_total_expenditure": {
+      "datasetId": "d_00f95040967791729d51bd7cd6af2355",
+      "file": "sources/government_total_expenditure.csv",
+      "publisher": "Ministry of Finance",
+      "records": 2,
+      "sha256": "25a1f3637f082a27d49c8f54f2df6496fa35d47df855bc9f6f0c2e25a7a9f3d9",
+      "title": "Government Total Expenditure",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_00f95040967791729d51bd7cd6af2355/initiate-download"
+    },
+    "sla_tender_results": {
+      "datasetId": "d_2057d332317dd0d045e392fe4e9aca57",
+      "file": "sources/sla_tender_results.csv",
+      "publisher": "Singapore Land Authority",
+      "records": 2,
+      "sha256": "6c76086db6869a739b5c917415ea21a824ca5458b15ebb7ce2b2d7f128fa4b3f",
+      "title": "SLA Tender and Bidding Results Information",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_2057d332317dd0d045e392fe4e9aca57/initiate-download"
+    }
+  }
+}
