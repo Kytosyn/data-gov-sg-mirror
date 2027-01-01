@@ -163,12 +163,65 @@ class NormaliseTests(unittest.TestCase):
         self.assertEqual(rec["note"], "2001 Actual")
         self.assertEqual(rec["category"], "Balance")
 
+    def test_operating_revenue_rows(self):
+        rows = [{"financial_year": "1997", "actual_revised_estimated": "Actual",
+                 "class": "Tax", "type": "Corporate Income Tax",
+                 "amount_in_millions": "6809", "percent_of_gdp": "0.045"}]
+        rec = build.normalise_operating_revenue(rows)[0]
+        self.assertEqual(rec["kind"], "budget")
+        self.assertEqual(rec["title"], "Corporate Income Tax: Tax revenue, FY1997 (Actual)")
+        self.assertEqual(rec["category"], "Tax")
+        self.assertEqual(rec["date"], "1997-04-01")
+        self.assertEqual(rec["value"], 6_809_000_000)
+        self.assertEqual(rec["unit"], "SGD")
+        self.assertEqual(rec["agency"], "Ministry of Finance")
+        self.assertEqual(rec["note"], "FY1997 Actual")
+        self.assertEqual(rec["party"], "")
+        self.assertEqual(rec["ref"], "")
+        # percent_of_gdp is deliberately not mapped into the record row
+        self.assertNotIn("gdp", rec["title"].lower())
+
+    def test_expenditure_by_type_rows(self):
+        rows = [{"financial_year": "1997", "actual_revised_estimated": "Actual",
+                 "type": "Operating", "category": "Running Cost",
+                 "class": "Expenditure on Manpower", "amount": "3063"},
+                {"financial_year": "FY25", "actual_revised_estimated": "Actual",
+                 "type": "Development", "category": "Development Expenditure",
+                 "class": "Government Development", "amount": "x"}]
+        rec, bad = build.normalise_expenditure_by_type(rows)
+        self.assertEqual(rec["kind"], "budget")
+        self.assertEqual(rec["title"], "Expenditure on Manpower: Operating expenditure, FY1997 (Actual)")
+        self.assertEqual(rec["category"], "Running Cost")
+        self.assertEqual(rec["date"], "1997-04-01")
+        self.assertEqual(rec["value"], 3_063_000_000)
+        self.assertEqual(rec["note"], "FY1997 Actual")
+        self.assertEqual(bad["date"], "")
+        self.assertIsNone(bad["value"])
+
+    def test_statutory_funds_rows(self):
+        rows = [{"financial_year": "2024", "actual_revised_estimated": "Actual",
+                 "fund": "GST Voucher Fund", "amount": "3,904"}]
+        rec = build.normalise_statutory_funds(rows)[0]
+        self.assertEqual(rec["kind"], "budget")
+        self.assertEqual(rec["title"], "GST Voucher Fund, FY2024 (Actual)")
+        self.assertEqual(rec["category"], "Statutory and Trust Funds")
+        self.assertEqual(rec["date"], "2024-04-01")
+        self.assertEqual(rec["value"], 3_904_000_000)
+        self.assertEqual(rec["note"], "FY2024 Actual")
+        self.assertEqual(rec["agency"], "Ministry of Finance")
+
     def test_non_year_values_leave_dates_blank(self):
         exp = build.normalise_expenditure([{"financial_year": "FY25", "amount_in_millions": "1"}])[0]
         self.assertEqual(exp["date"], "")
         fis = build.normalise_fiscal([{"year_of_balance": "", "amount_in_millions": "x"}])[0]
         self.assertEqual(fis["date"], "")
         self.assertIsNone(fis["value"])
+        rev = build.normalise_operating_revenue([{"financial_year": "", "amount_in_millions": "x"}])[0]
+        self.assertEqual(rev["date"], "")
+        self.assertIsNone(rev["value"])
+        fund = build.normalise_statutory_funds([{"financial_year": "24", "amount": ""}])[0]
+        self.assertEqual(fund["date"], "")
+        self.assertIsNone(fund["value"])
 
     def test_records_are_sorted(self):
         snap = helpers.snapshot()
@@ -280,7 +333,7 @@ class EncodePayloadTests(unittest.TestCase):
             [1, "C", 0, 0, "2025-01-01", 10, 0, "P", "R", 1],
             [2, "T", 1, 1, "2024-01-01", None, 1, "", "R2", 0],
         ])
-        self.assertEqual(len(meta["sources"]), 4)
+        self.assertEqual(len(meta["sources"]), 7)
         for info, src in zip(meta["sources"], sources.SOURCES):
             self.assertEqual(info["pageUrl"], "https://data.gov.sg/datasets/%s/view" % src["dataset_id"])
             self.assertEqual(info["records"], 0)

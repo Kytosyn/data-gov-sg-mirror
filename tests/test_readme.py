@@ -71,12 +71,17 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(int(no_award), 639)
         self.assertEqual(int(sla), 589)
 
-        budget, exp, fis = self.find(
+        budget, exp, fis, rev, ebt, funds = self.find(
             r"\| Budget lines \| ([\d,]+) \| \[[^\]]+\]\([^)]+\) \(([\d,]+)\) \+ "
-            r"\[[^\]]+\]\([^)]+\) \(([\d,]+)\) \|", self.raw)
-        self.assertEqual(n(budget), 1560)
+            r"\[[^\]]+\]\([^)]+\) \(([\d,]+)\) \+ \[[^\]]+\]\([^)]+\) \(([\d,]+)\) \+ "
+            r"\[[^\]]+\]\([^)]+\) \(([\d,]+)\) \+ \[[^\]]+\]\([^)]+\) \(([\d,]+)\) \|", self.raw)
+        self.assertEqual(n(budget), 2318)
         self.assertEqual(n(exp), 1200)
         self.assertEqual(n(fis), 360)
+        self.assertEqual(n(rev), 434)
+        self.assertEqual(n(ebt), 240)
+        self.assertEqual(n(funds), 84)
+        self.assertEqual(n(exp) + n(fis) + n(rev) + n(ebt) + n(funds), 2318)
 
     def test_filter_counts(self):
         agencies, categories = self.find(r"agency \((\d+) distinct\), category \((\d+) distinct\)")
@@ -84,7 +89,7 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(int(agencies), len(payload["AG"]))
         self.assertEqual(int(categories), len(payload["CAT"]))
         self.assertEqual(int(agencies), 150)
-        self.assertEqual(int(categories), 22)
+        self.assertEqual(int(categories), 28)
 
     # -- data quality -------------------------------------------------------
 
@@ -235,7 +240,9 @@ class ReadmeTests(unittest.TestCase):
     def test_category_counts(self):
         (line,) = self.find(
             r"keyword classifier \(documented in `build.py::CATEGORY_RULES`\): (.*?); SLA tenders are")
-        cats = collections.Counter(r["category"] for r in self.records)
+        # The classifier distribution is quoted for the GeBIZ rows only; budget
+        # rows carry the publishers' own labels (one revenue class is "Others").
+        cats = collections.Counter(r["category"] for r in self.records if r["kind"] != "budget")
         gebiz_total = 18464
         parsed = {}
         for item in line.split(", "):

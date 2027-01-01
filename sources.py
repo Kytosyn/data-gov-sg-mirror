@@ -56,6 +56,30 @@ SOURCES = [
         "file": "government_fiscal_position.csv",
         "role": "Budget: revenue, expenditure and balance lines by year (actual / revised / estimated).",
     },
+    {
+        "key": "government_operating_revenue",
+        "dataset_id": "d_d6cd701a67607ac9d4f3d469d8c815e5",
+        "title": "Government Operating Revenue",
+        "publisher": "Ministry of Finance",
+        "file": "government_operating_revenue.csv",
+        "role": "Budget: operating revenue by financial year, class (Tax / Fees and Charges / Others) and type, S$ millions.",
+    },
+    {
+        "key": "government_expenditure_by_type",
+        "dataset_id": "d_6a804a6860b5c51af08df679a71bc190",
+        "title": "Government Expenditure by Type",
+        "publisher": "Ministry of Finance",
+        "file": "government_expenditure_by_type.csv",
+        "role": "Budget: expenditure by financial year split by economic type (Operating / Development), category and class, S$ millions.",
+    },
+    {
+        "key": "government_statutory_funds",
+        "dataset_id": "d_503841b8a2c76e8900f8d6395de43873",
+        "title": "Spending from Statutory and Trust Funds",
+        "publisher": "Ministry of Finance",
+        "file": "government_statutory_funds.csv",
+        "role": "Budget: spending from each statutory and trust fund by financial year (FY2024 onwards), S$ millions.",
+    },
 ]
 
 BY_KEY = {s["key"]: s for s in SOURCES}

@@ -7,6 +7,7 @@
 //   node tests/ui_browser_check.mjs full <index.html|url> --expect <expect.json>
 //   node tests/ui_browser_check.mjs fixture <hostile.html> --expect <expect.json>
 //   node tests/ui_browser_check.mjs hash <index.html|url> --expect <expect.json>
+//   node tests/ui_browser_check.mjs mof <index.html|url> --expect <expect.json>
 //
 // The page argument is a local path, a file:// URL or an http(s):// URL, so the
 // same checks run against a file, a local static server and a live deployment.
@@ -992,10 +993,72 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "mof": the three MOF budget tables (t_614f8573) are searchable — the
+// revenue breakdown, the expenditure-by-economic-type breakdown and the
+// statutory / trust fund spending rows show up with their SGD values.
+// ---------------------------------------------------------------------------
+
+const READ_BUDGET_ROWS = `((title, query) => {
+  const rec = R.find((row) => KINDS[row[0]] === "budget" && row[1] === title);
+  const row = Array.from(document.querySelectorAll("#rows tr")).find(
+    (tr) => tr.children.length >= 6 && tr.children[0].textContent.includes(title));
+  return {
+    matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+    pinfo: document.getElementById("pinfo").textContent,
+    record: rec ? { kind: KINDS[rec[0]], title: rec[1], value: rec[5], date: rec[4],
+                    cat: CAT[rec[3]], note: NOTE[rec[9]], agency: AG[rec[2]] } : null,
+    rendered: row ? Array.from(row.children).map((td) => td.textContent.trim()) : null,
+  };
+})`;
+
+async function runMof(page, expect, checks, obs) {
+  await page.goto(pageUrl(process.argv[3]));
+
+  await setFilters(page, { q: "Corporate Income Tax" });
+  const cit = await page.evaluate(`${READ_BUDGET_ROWS}(${JSON.stringify(expect.cit.title)}, "Corporate Income Tax")`);
+  obs.cit = cit;
+  checks.add("q=Corporate Income Tax returns the FY1997 Actual Operating Revenue row",
+    !!cit.record && cit.record.date === expect.cit.date && cit.record.cat === expect.cit.category &&
+    cit.record.note === expect.cit.note, JSON.stringify(cit.record));
+  checks.equal("Corporate Income Tax record value", cit.record && cit.record.value, expect.cit.value);
+  checks.add("Corporate Income Tax row is rendered as a budget row with its value",
+    !!cit.rendered && cit.rendered[1] === "Budget lines" && cit.rendered[4] === expect.cit.date &&
+    cit.rendered[5] === "S$6.81B", JSON.stringify(cit.rendered));
+
+  await setFilters(page, { q: "Coastal and Flood Protection Fund" });
+  const coastal = await page.evaluate(`${READ_BUDGET_ROWS}(${JSON.stringify(expect.coastal.title)}, "Coastal and Flood Protection Fund")`);
+  obs.coastal = coastal;
+  checks.add("q=Coastal and Flood Protection Fund returns the FY2024 Actual row",
+    !!coastal.record && coastal.record.date === expect.coastal.date &&
+    coastal.record.cat === expect.coastal.category && coastal.record.note === expect.coastal.note,
+    JSON.stringify(coastal.record));
+  checks.equal("Coastal and Flood Protection Fund record value", coastal.record && coastal.record.value,
+    expect.coastal.value);
+  checks.add("Coastal and Flood Protection Fund row is rendered as a budget row with its value",
+    !!coastal.rendered && coastal.rendered[1] === "Budget lines" && coastal.rendered[4] === expect.coastal.date &&
+    coastal.rendered[5] === "S$215.00M", JSON.stringify(coastal.rendered));
+
+  await setFilters(page, { kind: "budget" });
+  const budget = await page.evaluate(`({
+    matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+    pinfo: document.getElementById("pinfo").textContent,
+    rowCount: document.querySelectorAll("#rows tr").length,
+  })`);
+  obs.budget = budget;
+  checks.equal("kind=budget yields the expected budget row count", budget.matching, expect.budgetRows);
+  checks.add("kind=budget pager states the full budget row count",
+    budget.pinfo.startsWith(`Showing 1–100 of ${fmt(expect.budgetRows)}`), budget.pinfo);
+  checks.equal("kind=budget renders a full first page", budget.rowCount, 100);
+
+  checks.add("no console errors or uncaught exceptions (mof mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "mof"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|mof> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1084,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "mof") {
+      await runMof(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }

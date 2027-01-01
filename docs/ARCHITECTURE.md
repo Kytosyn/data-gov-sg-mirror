@@ -82,6 +82,9 @@ filed under `data/<snapshot>/sources/`:
 | `sla_tender_results` | SLA Tender and Bidding Results Information (Singapore Land Authority) | `d_2057d332317dd0d045e392fe4e9aca57` | `sources/sla_tender_results.csv` | 589 | state property tender result: location, uses, mode, dates, successful bidder, monthly rent |
 | `government_total_expenditure` | Government Total Expenditure (Ministry of Finance) | `d_00f95040967791729d51bd7cd6af2355` | `sources/government_total_expenditure.csv` | 1,200 | expenditure by FY × sector × ministry × type (Operating / Development), S$ millions |
 | `government_fiscal_position` | Government Fiscal Position (Ministry of Finance) | `d_0f0800a6b2b4b391daffcd88b2cc97fd` | `sources/government_fiscal_position.csv` | 360 | revenue, expenditure and balance lines per year (Actual / Revised / Estimated), S$ millions |
+| `government_operating_revenue` | Government Operating Revenue (Ministry of Finance) | `d_d6cd701a67607ac9d4f3d469d8c815e5` | `sources/government_operating_revenue.csv` | 434 | operating revenue by FY × basis × class × type (16 revenue types), S$ millions |
+| `government_expenditure_by_type` | Government Expenditure by Type (Ministry of Finance) | `d_6a804a6860b5c51af08df679a71bc190` | `sources/government_expenditure_by_type.csv` | 240 | expenditure by FY × basis × type (Operating / Development) × category × class, S$ millions |
+| `government_statutory_funds` | Spending from Statutory and Trust Funds (Ministry of Finance) | `d_503841b8a2c76e8900f8d6395de43873` | `sources/government_statutory_funds.csv` | 84 | spending per statutory / trust fund (28 funds, FY2024–2026), S$ millions |
 
 Dataset pages: `https://data.gov.sg/datasets/{dataset_id}/view`.
 
@@ -101,7 +104,11 @@ file datasets, so the CSV download is the only way to get the rows.
 Not covered, deliberately: GeBIZ's own portal (`gebiz.gov.sg`) and the
 Singapore Budget site (`singaporebudget.gov.sg`) publish HTML/PDF with no public
 API — scraping them is a separate decision. Dataset file *contents* (the other
-5,624 catalogue entries) are not downloaded either.
+5,621 catalogue entries) are not downloaded either.
+
+Also not archived, deliberately: `d_2ceefcf18f04feba153b9768652be854`
+**Government Manpower** (Ministry of Finance, 720 rows) — it records headcount
+establishments, not money, so it falls outside the public-money scope.
 
 ### 2.3 Source CSV columns (verbatim)
 
@@ -111,6 +118,21 @@ API — scraping them is a separate decision. Dataset file *contents* (the other
 | `sla_tender_results` | `year`, `property_location`, `mode_of_allocation`, `land_area`, `gross_floor_area`, `tendered_uses`, `tenure`, `closing_date`, `award_date`, `awarded_usage`, `award_value_per_month_for_the_first_term_tenancy`, `successful_bidder` |
 | `government_total_expenditure` | `financial_year`, `actual_revised_estimated`, `sector`, `ministry`, `type`, `amount_in_millions`, `percent_of_gdp` |
 | `government_fiscal_position` | `year_of_balance`, `actual_revised_estimated`, `category`, `item`, `amount_in_millions`, `percent_of_GDP` |
+| `government_operating_revenue` | `financial_year`, `actual_revised_estimated`, `class`, `type`, `amount_in_millions`, `percent_of_gdp` |
+| `government_expenditure_by_type` | `financial_year`, `actual_revised_estimated`, `type`, `category`, `class`, `amount` |
+| `government_statutory_funds` | `financial_year`, `actual_revised_estimated`, `fund`, `amount` |
+
+**Units.** Every `amount*` column is in **S$ millions** and is scaled ×1,000,000
+to whole SGD at build time. Government Operating Revenue says so in the column
+name (`amount_in_millions`). The two `amount` columns do not carry the suffix,
+so the unit was confirmed against the published figures: Government Expenditure
+by Type FY1997 Actual sums to 14,080 (Operating) + 8,963 (Development) = 23,043,
+matching the Total Expenditure dataset (23,041 before rounding) and the Fiscal
+Position `Total Expenditure` line (23,043), and the same match holds for every
+FY/basis pair within rounding; the Statutory and Trust Funds `amount` values
+(e.g. Coastal and Flood Protection Fund 215 for FY2024, GST Voucher Fund 3,904)
+are published in S$ millions as well (and those strings carry thousands
+separators, which `build._number` strips).
 
 ---
 
@@ -124,7 +146,10 @@ data/<YYYY-MM-DD>/                 the snapshot date, Asia/Singapore
     ├── gebiz_procurement.csv              18,464 rows
     ├── sla_tender_results.csv                589 rows
     ├── government_total_expenditure.csv    1,200 rows
-    └── government_fiscal_position.csv        360 rows
+    ├── government_fiscal_position.csv        360 rows
+    ├── government_operating_revenue.csv      434 rows
+    ├── government_expenditure_by_type.csv    240 rows
+    └── government_statutory_funds.csv         84 rows
 ```
 
 `manifest.json` is written by `refresh.py` and is the integrity record for the
@@ -186,7 +211,7 @@ if the committed `index.html` differs from a fresh build.
 
 Steps:
 
-1. **Read** `catalogue.json`, `manifest.json` and the four CSVs (UTF-8, BOM
+1. **Read** `catalogue.json`, `manifest.json` and the seven CSVs (UTF-8, BOM
    tolerated).
 2. **Normalise** into one row shape per record:
    - Datasets: `id` (`datasetId`), `name`, `agency` (`managedByAgencyName`,
@@ -212,6 +237,23 @@ Steps:
    - Fiscal rows: title `"<item>: <category>, <year> (<basis>)"`, date
      `<year>-01-01`, category = source `category`, value = S$ millions ×
      1,000,000.
+   - Operating Revenue rows: title `"<type>: <class> revenue, FY<year> (<basis>)"`,
+     date `<FY>-04-01`, category = source `class` (`Tax` / `Fees and Charges` /
+     `Others`), value = `amount_in_millions` × 1,000,000.
+   - Expenditure by Type rows: title
+     `"<class>: <type> expenditure, FY<year> (<basis>)"`, date `<FY>-04-01`,
+     category = source `category` (`Running Cost` / `Transfers` /
+     `Development Expenditure`), value = `amount` × 1,000,000.
+   - Statutory and Trust Funds rows: title `"<fund>, FY<year> (<basis>)"`, date
+     `<FY>-04-01`, category `Statutory and Trust Funds`, value = `amount` ×
+     1,000,000 (thousands separators stripped by `_number`).
+   - Every budget row has agency `Ministry of Finance`, unit `SGD`, blank
+     `party` and `ref`, and note `FY<year> <basis>`.
+   - **Not mapped:** the `percent_of_gdp` columns of Government Operating
+     Revenue and Government Expenditure by Type are not carried into the `R`
+     row (they stay in the archived CSV), and Government Manpower
+     (`d_2ceefcf18f04feba153b9768652be854`, 720 rows) is not archived because it
+     is headcount, not money.
    - Records are sorted by kind order (`contract`, `tender`, `budget`), date,
      reference, title, value.
 3. **Derive the procurement category** with `build.py::CATEGORY_RULES`: the
@@ -245,11 +287,11 @@ are fixed, so the same snapshot directory always produces the same
 
 ## 6. The explorer — search features
 
-`index.html` is one self-contained file (no network, no server; 7.5 MB raw,
+`index.html` is one self-contained file (no network, no server; 7.6 MB raw,
 ~1.7 MB gzipped): the payload and the stylesheet are inline and the UI is
 vanilla JavaScript in the page.
 
-- **Rows**: 26,241 in total — 5,628 datasets plus 20,613 contract, tender and
+- **Rows**: 26,999 in total — 5,628 datasets plus 21,371 contract, tender and
   budget records.
 - **Search** (`q`): every whitespace-separated term must match (case-insensitive
   substring) anywhere in `title`, `agency`, `category`, `party`, `ref`, `note`,
@@ -319,7 +361,7 @@ vanilla JavaScript in the page.
   explains the page needs JavaScript; `theme-color` `#0c0f12`, an inline
   `data:` URI SVG favicon and Open Graph tags live in the head.
 - **Search speed**: filter + sort + the 100-row render run synchronously in one
-  task; measured in headless Chromium over all 26,241 rows, the slowest case
+  task; measured in headless Chromium over all 26,999 rows, the slowest case
   (agency sort) is ~53 ms and a typical search is 7–13 ms.
 - **Escaping**: option lists are built with `textContent`; the format tag picks
   its badge modifier from a fixed `FMT_BADGE` lookup and renders the text with
@@ -422,11 +464,13 @@ paid add-ons):
 - **Status (1 Jan 2027):** live at https://data-gov-sg-mirror.vercel.app —
   Vercel project `data-gov-sg-mirror` in team `kytosyns-projects`, Git-linked
   to `Kytosyn/data-gov-sg-mirror`, production branch `master` (auto-deploys on
-  push). `verify_deploy.py --local` and `verify_deploy.py --url
-  https://data-gov-sg-mirror.vercel.app` both pass 15/15 (see the README
-  Deploy section and `docs/ROADMAP.md` G5). There is no Vercel credential on
-  this host; CLI deploys would need a link/token, Git pushes deploy by
-  integration.
+  push). `verify_deploy.py --url https://data-gov-sg-mirror.vercel.app` passed
+  15/15 against the production build from `master` at `d5584f9` (catalogue +
+  four sources at that commit; see the README Deploy section and
+  `docs/ROADMAP.md` G5). With the three MOF budget tables added (`t_614f8573`,
+  7 sources) `verify_deploy.py --local` passes 18/18 on the current tree. There
+  is no Vercel credential on this host; CLI deploys would need a link/token, Git
+  pushes deploy by integration.
 
 Commands: `python3 verify_deploy.py --local`; the live check is
 `python3 verify_deploy.py --url https://data-gov-sg-mirror.vercel.app`; the
@@ -436,9 +480,14 @@ suite is `python3 -m unittest discover -s tests -t .`.
 
 ## 10. Known limits
 
-- The catalogue archive is **metadata**, not dataset contents: only the four
+- The catalogue archive is **metadata**, not dataset contents: only the seven
   public-money datasets are archived row by row.
-- The page is 7.5 MB uncompressed (≈1.7 MB gzipped): the whole catalogue
+- Two items are deliberately **not mapped**: the `percent_of_gdp` columns of
+  Government Operating Revenue and Government Expenditure by Type stay in the
+  archived CSVs but are not in the `R` row, and
+  `d_2ceefcf18f04feba153b9768652be854` Government Manpower (720 rows) is not
+  archived because it records headcount, not money.
+- The page is 7.6 MB uncompressed (≈1.7 MB gzipped): the whole catalogue
   including every dataset description and the embedded font subset lives in one
   file so it works offline; there is no data endpoint or lazy loading.
 - Descriptions are whitespace-normalised in the embedded view; the verbatim

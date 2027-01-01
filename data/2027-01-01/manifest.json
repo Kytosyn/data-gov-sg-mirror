@@ -20,6 +20,15 @@
       "title": "Government Procurement via GeBIZ",
       "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_acde1106003906a75c3fa052592f2fcb/initiate-download"
     },
+    "government_expenditure_by_type": {
+      "datasetId": "d_6a804a6860b5c51af08df679a71bc190",
+      "file": "sources/government_expenditure_by_type.csv",
+      "publisher": "Ministry of Finance",
+      "records": 240,
+      "sha256": "37473de70f4261e35d0611bfea97ff3b07dca0e9b0e801e6d64f5e4100f932bb",
+      "title": "Government Expenditure by Type",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_6a804a6860b5c51af08df679a71bc190/initiate-download"
+    },
     "government_fiscal_position": {
       "datasetId": "d_0f0800a6b2b4b391daffcd88b2cc97fd",
       "file": "sources/government_fiscal_position.csv",
@@ -28,6 +37,24 @@
       "sha256": "fc8ac2bd90544f8bc891d1f7388aa419acad5f8d6b73803a7d61757d2f44d61a",
       "title": "Government Fiscal Position",
       "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/initiate-download"
+    },
+    "government_operating_revenue": {
+      "datasetId": "d_d6cd701a67607ac9d4f3d469d8c815e5",
+      "file": "sources/government_operating_revenue.csv",
+      "publisher": "Ministry of Finance",
+      "records": 434,
+      "sha256": "6af9f2d2b0b059f898d0386a2861aef2c59216248208806247a6eb93ac54eaf8",
+      "title": "Government Operating Revenue",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_d6cd701a67607ac9d4f3d469d8c815e5/initiate-download"
+    },
+    "government_statutory_funds": {
+      "datasetId": "d_503841b8a2c76e8900f8d6395de43873",
+      "file": "sources/government_statutory_funds.csv",
+      "publisher": "Ministry of Finance",
+      "records": 84,
+      "sha256": "69513599f4dbe063e11ba20aba222316a9aebc8511ad8e393b08eb072669b8e6",
+      "title": "Spending from Statutory and Trust Funds",
+      "url": "https://api-open.data.gov.sg/v1/public/api/datasets/d_503841b8a2c76e8900f8d6395de43873/initiate-download"
     },
     "government_total_expenditure": {
       "datasetId": "d_00f95040967791729d51bd7cd6af2355",

@@ -104,7 +104,10 @@ class VercelConfigTests(unittest.TestCase):
                     "data/%s/sources/gebiz_procurement.csv" % snap,
                     "data/%s/sources/sla_tender_results.csv" % snap,
                     "data/%s/sources/government_total_expenditure.csv" % snap,
-                    "data/%s/sources/government_fiscal_position.csv" % snap):
+                    "data/%s/sources/government_fiscal_position.csv" % snap,
+                    "data/%s/sources/government_operating_revenue.csv" % snap,
+                    "data/%s/sources/government_expenditure_by_type.csv" % snap,
+                    "data/%s/sources/government_statutory_funds.csv" % snap):
             self.assertIn(rel, uploaded, "%s must be deployed" % rel)
 
         # Must NOT be deployed: tests, fixtures, templates, docs, Python sources.
