@@ -237,7 +237,7 @@ function parseCount(text) {
 
 async function setFilters(page, filters) {
   const merged = Object.assign({
-    q: "", kind: "", agency: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    q: "", kind: "", agency: "", cat: "", fresh: "", unit: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
   }, filters || {});
   await page.evaluate(`(() => {
     const values = ${JSON.stringify(merged)};
@@ -255,7 +255,7 @@ async function setFilters(page, filters) {
 // (performance.now() around the input event, same task, so paint is excluded).
 async function timeFilters(page, filters) {
   const merged = Object.assign({
-    q: "", kind: "", agency: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+    q: "", kind: "", agency: "", cat: "", fresh: "", unit: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
   }, filters || {});
   return page.evaluate(`(() => {
     const values = ${JSON.stringify(merged)};
@@ -285,6 +285,18 @@ function parseMoney(text) {
   if (m[2] === "B") v *= 1e9;
   if (m[2] === "M") v *= 1e6;
   return neg ? -v : v;
+}
+
+// Mirror of the page's money() formatter (S$B / S$M / whole dollars) plus the
+// "/mo" suffix the explorer appends to SGD/month rows, so the browser checks
+// can compare the rendered value cell against Python-computed values.
+function moneyText(v, unit) {
+  const a = Math.abs(v);
+  let s;
+  if (a >= 1e9) s = "S$" + (a / 1e9).toFixed(2) + "B";
+  else if (a >= 1e6) s = "S$" + (a / 1e6).toFixed(2) + "M";
+  else s = "S$" + a.toLocaleString("en-SG", { maximumFractionDigits: 0 });
+  return (v < 0 ? "−" : "") + s + (unit === "SGD/month" ? "/mo" : "");
 }
 
 async function readValueColumn(page) {
@@ -356,7 +368,7 @@ async function runFull(page, expect, checks, obs) {
 
   // -- accessibility markup, metadata and fonts ------------------------------
   const markup = await page.evaluate(`(() => {
-    const ids = ["q","kind","agency","cat","fresh","sort","dfrom","dto","vmin","vmax","prev","next"];
+    const ids = ["q","kind","agency","cat","fresh","unit","sort","dfrom","dto","vmin","vmax","prev","next"];
     const controls = ids.map((id) => {
       const el = document.getElementById(id);
       return {
@@ -395,7 +407,7 @@ async function runFull(page, expect, checks, obs) {
   const unnamed = markup.controls.filter((c) => !c.exists || (!(c.labels >= 1) && !c.ariaLabel && !c.text));
   checks.add("every control exists with an accessible name", unnamed.length === 0, JSON.stringify(unnamed));
   const named = markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel || c.text);
-  checks.equal("all 12 controls have an accessible name", named.length, 12);
+  checks.equal("all 13 controls have an accessible name", named.length, 13);
   checks.add("form controls are labelled with label[for] or aria-label",
     markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).length >= 10,
     markup.controls.filter((c) => c.labels >= 1 || c.ariaLabel).map((c) => c.id).join(","));
@@ -507,6 +519,90 @@ async function runFull(page, expect, checks, obs) {
         state.pinfo);
     }
   }
+
+  // -- value unit: value filters and sorts compare like-for-like measures -----
+  const unitOptions = await page.evaluate(`({
+    values: Array.from(document.querySelectorAll("#unit option")).map((o) => o.value),
+    labels: Array.from(document.querySelectorAll("#unit option")).map((o) => o.textContent.trim()),
+    label: (() => { const l = document.querySelector('label[for="unit"]'); return l ? l.textContent.trim() : ""; })(),
+  })`);
+  obs.unit = { options: unitOptions, expect: expect.unit };
+  checks.equal("unit filter options", unitOptions.values, ["", "SGD", "SGD/month"]);
+  checks.equal("unit filter labels", unitOptions.labels,
+    ["Any unit", "S$ amount", "S$ per month (SLA rent)"]);
+  checks.equal("unit filter is labelled 'Value unit'", unitOptions.label, "Value unit");
+
+  async function unitState(filters) {
+    await setFilters(page, filters);
+    return page.evaluate(`(() => {
+      const first = document.querySelector("#rows tr");
+      return {
+        matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+        firstRowText: first ? first.textContent.trim() : "",
+        firstValue: first && first.children.length >= 6 ? first.children[5].textContent.trim() : "",
+      };
+    })()`);
+  }
+
+  // (a) "Any unit" keeps the default 26,241; each unit narrows to its own rows.
+  const anyUnit = await unitState({});
+  checks.equal("unit (a) Any unit keeps the default 26,241 rows", anyUnit.matching, expect.initialMatching);
+  const sgdOnly = await unitState({ unit: "SGD" });
+  obs.unit.sgd = sgdOnly;
+  checks.equal("unit (a) unit=SGD matches Python (17,825 awards + 1,560 budget lines)",
+    sgdOnly.matching, expect.unit.SGD);
+  const rentOnly = await unitState({ unit: "SGD/month" });
+  obs.unit.month = rentOnly;
+  checks.equal("unit (a) unit=SGD/month matches Python (521 numeric SLA rents)",
+    rentOnly.matching, expect.unit["SGD/month"]);
+
+  // (b) unit=SGD/month + value high→low: top row is the S$1,065,678/month rent.
+  const rentTop = await unitState({ unit: "SGD/month", sort: "value-desc" });
+  obs.unit.rentTop = rentTop;
+  checks.add("unit (b) SGD/month value-desc top row is the S$1,065,678/month row",
+    rentTop.firstRowText.includes(expect.unit.topRent.party) &&
+    rentTop.firstValue === moneyText(expect.unit.topRent.value, "SGD/month") &&
+    rentTop.firstValue.includes("/mo"),
+    rentTop.firstRowText.slice(0, 160) + " | " + rentTop.firstValue);
+
+  // (c) kind=contract + unit=SGD + value high→low: the S$1.81B MOH award on top.
+  const awardTop = await unitState({ kind: "contract", unit: "SGD", sort: "value-desc" });
+  obs.unit.awardTop = awardTop;
+  checks.add("unit (c) contract + unit=SGD value-desc top row is the S$1.81B MOH award",
+    awardTop.matching === expect.unit.sgdByKind.contract &&
+    awardTop.firstRowText.includes(expect.unit.largestContract.ref) &&
+    awardTop.firstRowText.includes(expect.unit.largestContract.party) &&
+    awardTop.firstValue === moneyText(expect.unit.largestContract.value, "SGD") &&
+    !awardTop.firstValue.includes("/mo"),
+    awardTop.firstRowText.slice(0, 160) + " | " + awardTop.firstValue);
+
+  // (d) vmin=1,000,000 alone reaches the monthly-rent row; a unit keeps the
+  //     value filter like-for-like.
+  const vminAny = await unitState({ q: "SH Cogent Logistics", vmin: "1000000" });
+  obs.unit.vminAny = vminAny;
+  checks.add("unit (d) vmin=1000000 alone still matches the monthly-rent row",
+    vminAny.matching === 1 && vminAny.firstRowText.includes(expect.unit.topRent.party) &&
+    vminAny.firstValue === moneyText(expect.unit.topRent.value, "SGD/month") &&
+    vminAny.firstValue.includes("/mo"),
+    vminAny.firstRowText.slice(0, 160) + " | " + vminAny.firstValue);
+  const vminSgd = await unitState({ q: "SH Cogent Logistics", unit: "SGD", vmin: "1000000" });
+  obs.unit.vminSgd = vminSgd;
+  checks.add("unit (d) vmin=1000000 + unit=SGD drops the monthly-rent row",
+    vminSgd.matching === 0 && vminSgd.firstRowText.includes("No records match"),
+    vminSgd.matching + " | " + vminSgd.firstRowText.slice(0, 80));
+  const vminSgdAll = await unitState({ unit: "SGD", vmin: "1000000" });
+  obs.unit.vminSgdAll = vminSgdAll;
+  checks.add("unit (d) vmin=1000000 + unit=SGD returns only S$ contract/budget rows",
+    vminSgdAll.matching === 5779 && !vminSgdAll.firstValue.includes("/mo") &&
+    !vminSgdAll.firstRowText.includes(expect.unit.topRent.party),
+    vminSgdAll.matching + " | " + vminSgdAll.firstRowText.slice(0, 120));
+  const vminRent = await unitState({ unit: "SGD/month", vmin: "1000000" });
+  obs.unit.vminRent = vminRent;
+  checks.add("unit (d) vmin=1000000 + unit=SGD/month returns exactly 1 row",
+    vminRent.matching === 1 && vminRent.firstRowText.includes(expect.unit.topRent.party) &&
+    vminRent.firstValue.includes("/mo"),
+    vminRent.matching + " | " + vminRent.firstRowText.slice(0, 160) + " | " + vminRent.firstValue);
+  await setFilters(page, {});
 
   // -- sorting: nulls last, monotonic values ---------------------------------
   async function checkSort(query, direction) {
@@ -721,6 +817,7 @@ const READ_HASH_STATE = `(() => {
   return {
     hash: location.hash,
     q: val("q"), kind: val("kind"), agency: val("agency"), cat: val("cat"), fresh: val("fresh"),
+    unit: val("unit"),
     dfrom: val("dfrom"), dto: val("dto"), vmin: val("vmin"), vmax: val("vmax"), sort: val("sort"),
     matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
     statsText: document.getElementById("stats").textContent,
@@ -942,12 +1039,50 @@ async function runHash(page, expect, checks, obs) {
   checks.equal("hash cat: '&' in a category re-encodes on the next edit", catEdited.hash,
     "#q=lta&kind=contract&cat=Construction%20%26%20works");
 
+  // -- the value unit round-trips through the hash -----------------------------
+  await page.navigate("about:blank");
+  await page.goto(hashUrl("unit=SGD%2Fmonth&sort=value-desc"));
+  const unitLiteral = await page.evaluate(READ_HASH_STATE);
+  obs.unitLiteral = { hash: unitLiteral.hash, unit: unitLiteral.unit, matching: unitLiteral.matching };
+  checks.equal("hash unit: URL-encoded SGD%2Fmonth restores the unit control", unitLiteral.unit, "SGD/month");
+  checks.equal("hash unit: count equals Python expected_filter()", unitLiteral.matching, expect.unitMonth);
+  checks.add("hash unit: literal URL top row is the S$1,065,678/month rent",
+    unitLiteral.firstRowText.includes(expect.unitMonthTopParty),
+    unitLiteral.firstRowText.slice(0, 140));
+
+  await page.evaluate(`(() => {
+    const sort = document.getElementById("sort");
+    sort.value = "value-desc";
+    sort.dispatchEvent(new Event("input", { bubbles: true }));
+    const unit = document.getElementById("unit");
+    unit.value = "SGD";
+    unit.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+  const unitSgd = await page.evaluate(READ_HASH_STATE);
+  obs.unitSgd = { hash: unitSgd.hash, unit: unitSgd.unit, matching: unitSgd.matching };
+  checks.equal("hash unit: changing the unit writes unit= with the rest in key order",
+    unitSgd.hash, "#unit=SGD&sort=value-desc");
+  checks.equal("hash unit: unit=SGD count equals Python expected_filter()", unitSgd.matching, expect.unitSgd);
+  await page.reload();
+  const unitReloaded = await page.evaluate(READ_HASH_STATE);
+  checks.equal("hash unit: reload restores the unit control", unitReloaded.unit, "SGD");
+  checks.equal("hash unit: reload restores the unit-filtered count", unitReloaded.matching, expect.unitSgd);
+  checks.equal("hash unit: reload keeps the hash", unitReloaded.hash, "#unit=SGD&sort=value-desc");
+
+  await setFilters(page, {});
+  const unitCleared = await page.evaluate(READ_HASH_STATE);
+  checks.equal("hash unit: clearing the unit drops it from the hash", unitCleared.hash, "");
+  checks.equal("hash unit: clearing the unit restores the default count",
+    unitCleared.matching, expect.initialMatching);
+
   // -- validation: unknown keys, unknown sort, garbage numbers ----------------
   await page.navigate("about:blank");
-  await page.goto(hashUrl("q=lta&kind=contract&sort=bogus&page=abc&vmin=xyz&vmax=-5&evil=1&dfrom=notadate"));
+  await page.goto(hashUrl("q=lta&kind=contract&sort=bogus&page=abc&vmin=xyz&vmax=-5&evil=1&dfrom=notadate&unit=USD"));
   const junk = await page.evaluate(READ_HASH_STATE);
   obs.junk = { hash: junk.hash, sort: junk.sort, matching: junk.matching, pinfo: junk.pinfo };
   checks.equal("validation: unknown sort falls back to date-desc", junk.sort, "date-desc");
+  checks.equal("validation: unknown unit is treated as unset", junk.unit, "");
   checks.equal("validation: non-numeric vmin is treated as unset", junk.vmin, "");
   checks.equal("validation: negative vmax is treated as unset", junk.vmax, "");
   checks.equal("validation: malformed dfrom is treated as unset", junk.dfrom, "");

@@ -298,7 +298,7 @@ def view_rows() -> list:
 
 
 def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = "",
-                    fresh: str = "", dfrom: str = "", dto: str = "",
+                    fresh: str = "", dfrom: str = "", dto: str = "", unit: str = "",
                     vmin: str = "", vmax: str = "") -> dict:
     """Counts the explorer should show for these filter values (no sorting)."""
     terms = [t for t in (q or "").lower().split() if t]
@@ -313,6 +313,9 @@ def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = ""
         if agency and r["agency"] != agency:
             continue
         if cat and r["cat"] != cat:
+            continue
+        # Unit selection: only rows with a numeric value in that exact unit.
+        if unit and (r["value"] is None or r["unit"] != unit):
             continue
         if dfrom and r["date"] < dfrom:
             continue
@@ -333,6 +336,42 @@ def expected_filter(q: str = "", kind: str = "", agency: str = "", cat: str = ""
         "byKind": {k: sum(1 for r in out if r["kind"] == k) for k in VIEW_KINDS},
         "agencies": len({r["agency"] for r in out}),
         "rows": out,
+    }
+
+
+def unit_totals() -> dict:
+    """Unit-aware value counts from the committed snapshot (the `#unit` filter).
+
+    Three measures share the `value` column and must never be ranked or summed
+    together: contract awards (SGD, one-off award totals), budget lines (SGD,
+    whole-of-government annual aggregates) and SLA state-property tenders
+    (SGD/month, monthly rent). Rows without a number (GeBIZ no-award tenders,
+    SLA rows with no numeric rent) carry no unit and match neither selection.
+    """
+    rows = view_rows()
+    sgd = [r for r in rows if r["value"] is not None and r["unit"] == "SGD"]
+    month = [r for r in rows if r["value"] is not None and r["unit"] == "SGD/month"]
+    awards = [r for r in sgd if r["kind"] == "contract"]
+    top_award = max(awards, key=lambda r: r["value"])
+    top_rent = max(month, key=lambda r: r["value"])
+    return {
+        "total": len(rows),
+        "SGD": len(sgd),
+        "SGD/month": len(month),
+        "sgdByKind": {k: sum(1 for r in sgd if r["kind"] == k) for k in VIEW_KINDS},
+        "monthByKind": {k: sum(1 for r in month if r["kind"] == k) for k in VIEW_KINDS},
+        "largestContract": {
+            "value": int(top_award["value"]),
+            "ref": top_award["ref"],
+            "party": top_award["party"],
+            "agency": top_award["agency"],
+            "date": top_award["date"],
+        },
+        "topRent": {
+            "value": int(top_rent["value"]),
+            "party": top_rent["party"],
+            "title": top_rent["title"],
+        },
     }
 
 
@@ -386,6 +425,13 @@ UI_QUERIES = [
     ("search_description_glossary_datasets", {"q": "glossary", "kind": "dataset"}),
     ("fresh_fresh", {"fresh": "fresh"}),
     ("fresh_stale_datasets", {"kind": "dataset", "fresh": "stale"}),
+    # Value unit: only rows with a number in that unit (contract + budget for
+    # SGD, SLA monthly rents for SGD/month).
+    ("unit_sgd", {"unit": "SGD"}),
+    ("unit_sgd_month", {"unit": "SGD/month"}),
+    ("vmin_1m_any_unit", {"vmin": "1000000"}),
+    ("vmin_1m_unit_sgd", {"unit": "SGD", "vmin": "1000000"}),
+    ("vmin_1m_unit_sgd_month", {"unit": "SGD/month", "vmin": "1000000"}),
     ("empty", {"q": "zzzz-no-such-record-xyz"}),
 ]
 
@@ -435,6 +481,28 @@ def full_ui_expectations() -> dict:
     assert by_name["fresh_stale_datasets"]["total"] == 1349
     assert by_name["empty"]["total"] == 0
 
+    # Value unit: 17,825 contract awards + 1,560 budget lines carry unit SGD,
+    # 521 SLA state-property rows carry a monthly rent (SGD/month); the 68
+    # valueless SLA rows and 639 no-award tenders match neither unit.
+    units = unit_totals()
+    assert units["SGD"] == 19385, units["SGD"]
+    assert units["SGD/month"] == 521, units["SGD/month"]
+    assert by_name["unit_sgd"]["total"] == units["SGD"]
+    assert by_name["unit_sgd"]["byKind"] == {"dataset": 0, "contract": 17825, "tender": 0, "budget": 1560}
+    assert by_name["unit_sgd_month"]["total"] == units["SGD/month"]
+    assert by_name["unit_sgd_month"]["byKind"] == {"dataset": 0, "contract": 0, "tender": 521, "budget": 0}
+    # With a unit chosen, vmin compares like-for-like rows only: S$1,000,000
+    # alone reaches the S$1,065,678/month rent, unit=SGD never does, and
+    # unit=SGD/month + vmin=1000000 is that one rent row.
+    assert by_name["vmin_1m_any_unit"]["total"] == 5780
+    assert by_name["vmin_1m_unit_sgd"]["total"] == 5779
+    assert by_name["vmin_1m_unit_sgd"]["byKind"]["tender"] == 0
+    assert by_name["vmin_1m_unit_sgd_month"]["total"] == 1
+    assert by_name["vmin_1m_unit_sgd_month"]["byKind"] == {
+        "dataset": 0, "contract": 0, "tender": 1, "budget": 0}
+    assert units["largestContract"]["value"] == 1814961863
+    assert units["topRent"]["value"] == 1065678
+
     freshness = {key: expected_filter(fresh=key)["total"]
                  for key in ("fresh", "recent", "aging", "old", "stale")}
     assert sum(freshness.values()) == meta["datasets"]
@@ -462,6 +530,7 @@ def full_ui_expectations() -> dict:
             "description": shown, "descriptionFull": description,
         },
         "deprecated": {"id": deprecated["datasetId"], "name": deprecated["name"]},
+        "unit": units,
     }
 
 
@@ -469,11 +538,11 @@ def full_ui_expectations() -> dict:
 # Shareable deep links (URL hash): expectation object for the "hash" UI mode
 #
 # The view is encoded in location.hash as URL-encoded key=value pairs:
-#   q, kind, agency, cat, fresh, dfrom, dto, vmin, vmax, sort, page
+#   q, kind, agency, cat, fresh, unit, dfrom, dto, vmin, vmax, sort, page
 # Empty and default values are omitted (empty q/kind, sort=date-desc, page=0).
 # ---------------------------------------------------------------------------
 
-HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
+HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "unit", "dfrom", "dto", "vmin", "vmax", "sort", "page"]
 HASH_DEFAULT_SORT = "date-desc"
 
 
@@ -518,6 +587,15 @@ def hash_ui_expectations() -> dict:
     assert stale["total"] == 1349, stale["total"]
     assert cat_contracts["total"] == 2939, cat_contracts["total"]
 
+    unit_month = expected_filter(unit="SGD/month")
+    unit_sgd = expected_filter(unit="SGD")
+    month_ordered = expected_value_desc(unit_month["rows"])
+    assert unit_month["total"] == 521, unit_month["total"]
+    assert unit_sgd["total"] == 19385, unit_sgd["total"]
+    assert month_ordered[0]["value"] == 1065678, month_ordered[0]["value"]
+    assert month_ordered[0]["party"] == "SH Cogent Logistics Pte Ltd", month_ordered[0]["party"]
+    assert max(r["value"] for r in unit_month["rows"]) == 1065678
+
     return {
         "meta": meta,
         "initialMatching": total,
@@ -533,5 +611,9 @@ def hash_ui_expectations() -> dict:
         "stale": stale["total"],
         "cat": cat,
         "catContracts": cat_contracts["total"],
+        "unitMonth": unit_month["total"],
+        "unitSgd": unit_sgd["total"],
+        "unitMonthTopParty": month_ordered[0]["party"],
+        "unitMonthTopValue": int(month_ordered[0]["value"]),
     }
 

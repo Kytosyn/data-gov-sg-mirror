@@ -47,6 +47,14 @@ __STYLE__
         <label class="kyt-label" for="fresh">Dataset freshness</label>
         <select id="fresh" class="kyt-select"><option value="">Any freshness</option></select>
       </div>
+      <div class="sgd-field">
+        <label class="kyt-label" for="unit">Value unit</label>
+        <select id="unit" class="kyt-select">
+          <option value="">Any unit</option>
+          <option value="SGD">S$ amount</option>
+          <option value="SGD/month">S$ per month (SLA rent)</option>
+        </select>
+      </div>
       <div class="sgd-field sgd-field--wide">
         <label class="kyt-label" for="sort">Sort</label>
         <select id="sort" class="kyt-select">
@@ -284,7 +292,7 @@ __PAYLOAD__
   // URL-encoded key=value pairs, so a view can be shared, reloaded and walked
   // with Back/Forward. Empty and default values are omitted: the default view
   // has no hash at all. Contract: docs/ARCHITECTURE.md "Shareable links".
-  var HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
+  var HASH_KEYS = ["q", "kind", "agency", "cat", "fresh", "unit", "dfrom", "dto", "vmin", "vmax", "sort", "page"];
   var SORTS = ["date-desc", "date-asc", "value-desc", "value-asc", "title-asc", "agency-asc"];
   var DEFAULT_SORT = "date-desc";
   var FRESH_KEYS = FRESH.map(function (b) { return b.key; });
@@ -298,6 +306,7 @@ __PAYLOAD__
       agency: $("agency").value,
       cat: $("cat").value,
       fresh: $("fresh").value,
+      unit: $("unit").value,
       dfrom: $("dfrom").value,
       dto: $("dto").value,
       vmin: numOrNull($("vmin").value),
@@ -329,6 +338,7 @@ __PAYLOAD__
       agency: $("agency").value,
       cat: $("cat").value,
       fresh: $("fresh").value,
+      unit: $("unit").value,
       dfrom: $("dfrom").value,
       dto: $("dto").value,
       vmin: numValue("vmin"),
@@ -384,6 +394,7 @@ __PAYLOAD__
     if (pair.agency != null && AG.indexOf(pair.agency) !== -1) out.agency = pair.agency;
     if (pair.cat != null && CAT.indexOf(pair.cat) !== -1) out.cat = pair.cat;
     if (pair.fresh != null && FRESH_KEYS.indexOf(pair.fresh) !== -1) out.fresh = pair.fresh;
+    if (pair.unit != null && UNITS.indexOf(pair.unit) !== -1) out.unit = pair.unit;
     if (pair.dfrom != null && /^\d{4}-\d{2}-\d{2}$/.test(pair.dfrom)) out.dfrom = pair.dfrom;
     if (pair.dto != null && /^\d{4}-\d{2}-\d{2}$/.test(pair.dto)) out.dto = pair.dto;
     if (pair.vmin != null) { var lo = numOrNull(pair.vmin); if (lo != null) out.vmin = lo; }
@@ -404,6 +415,7 @@ __PAYLOAD__
     $("agency").value = st.agency || "";
     $("cat").value = st.cat || "";
     $("fresh").value = st.fresh || "";
+    $("unit").value = st.unit || "";
     $("dfrom").value = st.dfrom || "";
     $("dto").value = st.dto || "";
     $("vmin").value = st.vmin != null ? String(st.vmin) : "";
@@ -464,6 +476,11 @@ __PAYLOAD__
       if (f.fresh && r.fresh !== f.fresh) continue;
       if (f.agency && r.agency !== f.agency) continue;
       if (f.cat && r.cat !== f.cat) continue;
+      // Value unit: only rows that carry a number in that unit. Contract
+      // awards and budget lines are SGD; SLA state-property rents are
+      // SGD/month. Narrowing first keeps the value filters and value sorts
+      // comparing like-for-like measures only.
+      if (f.unit && (r.value == null || r.unit !== f.unit)) continue;
       if (f.dfrom && r.date < f.dfrom) continue;
       if (f.dto && r.date > f.dto) continue;
       if (valActive) {
@@ -539,7 +556,7 @@ __PAYLOAD__
     $("next").disabled = state.page >= pages - 1;
   }
 
-  ["q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
+  ["q", "kind", "agency", "cat", "fresh", "unit", "dfrom", "dto", "vmin", "vmax", "sort"].forEach(function (id) {
     $(id).addEventListener("input", apply);
   });
   // Paging adds a history entry (pushState) so Back walks the pages; the hash
