@@ -394,7 +394,8 @@ end of every `render()` — filter change, sort change, paging and hash restore.
   design-system classes only, no inline colours and no new dependency.
   `#stats`'s `aria-live` is untouched — the trend region is not a live region.
 - **Speed**: in headless Chromium, filtering all 17,825 contract awards and
-  re-rendering the trend takes ~13 ms; the unfiltered 26,241 rows ~20 ms.
+  re-rendering the trend measured 13–41 ms across runs; the unfiltered 26,241
+  rows 20–60 ms — far inside the 1 s budget.
 - **Pinned by**: `tests/test_trend.py` (template labels, `yearly_totals` rules,
   the committed snapshot's figures) and the `trend` mode of
   `tests/ui_browser_check.mjs` (rendered year rows compared against
