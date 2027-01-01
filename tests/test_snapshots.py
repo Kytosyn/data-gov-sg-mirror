@@ -235,16 +235,19 @@ class RecordTests(unittest.TestCase):
     def test_category_totals(self):
         cats = collections.Counter(r["category"] for r in self.records)
         expected = {
-            "Others": 5804, "Construction & works": 3038, "Facilities & estate": 2348,
-            "IT & digital": 2238, "Consultancy & professional": 1743, "Goods & equipment": 1716,
-            "Health & medical": 730, "Manpower & training": 601, "State property": 589,
-            "Transport & logistics": 246,
+            "Others": 2357, "Construction & works": 3179, "Facilities & estate": 3138,
+            "IT & digital": 2395, "Consultancy & professional": 3717, "Goods & equipment": 1513,
+            "Health & medical": 649, "Manpower & training": 1182, "State property": 589,
+            "Transport & logistics": 334,
         }
         for name, count in expected.items():
             self.assertEqual(cats[name], count, name)
         gebiz_categories = sum(cats[c] for c in expected if c != build.SLA_CATEGORY)
         self.assertEqual(gebiz_categories, 18464)  # all GeBIZ rows (awards + no-award)
         self.assertEqual(cats[build.SLA_CATEGORY], 589)  # all SLA rows
+        # Others is 12.8% of the GeBIZ rows (was 31.4%); the coverage bar lives in
+        # tests/test_build.py::ProcurementCategoryCoverageTests.
+        self.assertLessEqual(cats[build.OTHER_CATEGORY] / gebiz_categories, 0.15)
 
     def test_derived_categories_are_documented(self):
         self.assertTrue(build.CATEGORY_RULES)
@@ -283,7 +286,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "25eb9fe04564d17920363f0e016e2b420e3597b464ea02b10499b143f30fd966")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))

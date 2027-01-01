@@ -123,7 +123,7 @@ normalised into one shape (rules in `build.py`, details in
 | `kind` | position 0, index into `KINDS` (the Collection badge) | enum | `contract`, `tender` or `budget` |
 | `title` | position 1 (Title) | string | GeBIZ: the tender description. SLA: `<location> — <uses>`. Expenditure: `<ministry>: <type> expenditure, FY<year> (<basis>)`. Fiscal: `<item>: <category>, <year> (<basis>)` |
 | `agency` | position 2, index into `AG` | string | GeBIZ: agency as published. SLA: Singapore Land Authority. Budget: Ministry of Finance |
-| `category` | position 3, index into `CAT` | string | GeBIZ: keyword classifier result (`Others`, `Construction & works`, …). SLA: `State property`. Expenditure: the source `sector`. Fiscal: the source `category` |
+| `category` | position 3, index into `CAT` | string | GeBIZ: derived by the keyword classifier in `build.py::CATEGORY_RULES` — first matching group in the listed order (`IT & digital`, `Facilities & estate`, `Construction & works`, `Consultancy & professional`, `Manpower & training`, `Health & medical`, `Transport & logistics`, `Goods & equipment`), else `Others`; on the 2027-01-01 snapshot `Others` is 2,357 of 18,464 GeBIZ rows (12.8%). SLA: `State property`. Expenditure: the source `sector`. Fiscal: the source `category` |
 | `date` | position 4 | ISO date or blank | GeBIZ award date (`d/m/yyyy` → ISO). SLA award or closing date. Expenditure: FY start `<FY>-04-01`. Fiscal: `<year>-01-01` |
 | `value` | position 5 | number or blank | SGD: awarded amount (`contract`), monthly rent (`SGD/month`), budget line (S$ millions × 1,000,000). Blank for no-award tenders and non-numeric SLA values |
 | `unit` | position 6, index into `UNITS` | enum | `SGD` or `SGD/month` (rendered as `SGD` or `/mo`) |
@@ -213,11 +213,21 @@ catalogue**.
   Development; Government Fiscal Position 1997–2026 (Revenue, Expenditure,
   Balance lines).
 - Contract and tender **categories are derived** from the tender description with a
-  keyword classifier (documented in `build.py::CATEGORY_RULES`): Others 5,804
-  (31.4%), Construction & works 3,038, Facilities & estate 2,348, IT & digital
-  2,238, Consultancy & professional 1,743, Goods & equipment 1,716, Health &
-  medical 730, Manpower & training 601, Transport & logistics 246; SLA tenders are
-  categorised `State property`.
+  keyword classifier (documented in `build.py::CATEGORY_RULES`): Consultancy &
+  professional 3,717 (20.1%), Construction & works 3,179, Facilities & estate
+  3,138, IT & digital 2,395, Others 2,357 (12.8%), Goods & equipment 1,513,
+  Manpower & training 1,182, Health & medical 649, Transport & logistics 334;
+  SLA tenders are categorised `State property`. The classifier is first-match-wins
+  in the order `build.CATEGORY_RULES` lists — IT & digital → Facilities & estate →
+  Construction & works → Consultancy & professional → Manpower & training → Health
+  & medical → Transport & logistics → Goods & equipment, else `Others` — case
+  insensitive and whole-word (`\b…\b`) on the tender description only, with every
+  inflection spelled out (`CONSULTANCY` / `CONSULTANT` / `CONSULTANTS` rather than
+  a `CONSULTAN` stem that the trailing `\b` could never extend). Before the keyword
+  review Others held 5,804 rows (31.4%) of the 18,464 GeBIZ rows in the 2027-01-01
+  snapshot; `python3 build.py` prints the distribution it produced, and
+  `tests/test_build.py::ProcurementCategoryCoverageTests` fails if `Others` ever
+  exceeds 15% of those rows.
 
 ---
 
@@ -336,7 +346,7 @@ Both modes assert HTTP 200, a served page byte-identical to the repo
 `index.html`, the snapshot date and dataset/record counts in the page matching
 the repo, and every archive file under `/data/<snapshot>/` matching
 `manifest.json` (sha256 and record count); the headless-Chromium check then
-searches, filters, sorts and pages the served page (180 assertions: controls
+searches, filters, sorts and pages the served page (182 assertions: controls
 and labels, ARIA live region, theme emulation, embedded fonts, description
 search, freshness filter, escaping and search latency).
 
@@ -370,8 +380,9 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   catalogue schema, counts, age buckets, formats, record schema, `build.py`
   determinism (byte-identical `index.html`, `--check`), embedded payload.
 - `tests/test_build.py` — date and number parsing, the keyword category
-  classifier, normalisation per source, payload encoding, escaping of hostile
-  data strings (`<>&"`, `</script>`).
+  classifier and its coverage guard (18,464 GeBIZ rows, `Others` ≤ 15%,
+  pinned examples), normalisation per source, payload encoding, escaping of
+  hostile data strings (`<>&"`, `</script>`).
 - `tests/test_readme.py` — every figure quoted in this README is recomputed from
   `data/2027-01-01/` and compared.
 - `tests/test_ui.py` — loads `index.html` in headless Chromium (driven by

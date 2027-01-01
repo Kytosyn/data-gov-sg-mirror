@@ -74,11 +74,49 @@ class ClassifyTests(unittest.TestCase):
     def test_first_rule_wins(self):
         # matches IT (DATA) and Construction (CONSTRUCTION); IT & digital is first
         self.assertEqual(build.classify_procurement("CONSTRUCTION OF A DATA CENTRE"), "IT & digital")
+        # matches IT (LICENCE) and Facilities (MAINTENANCE); IT & digital is first
+        self.assertEqual(build.classify_procurement("RENEWAL OF ORACLE LICENCE MAINTENANCE"), "IT & digital")
+        # matches Transport (VEHICLES) and Goods (SUPPLY); Transport & logistics is first
+        self.assertEqual(build.classify_procurement("SUPPLY AND DELIVERY OF VEHICLES"), "Transport & logistics")
 
     def test_whole_word_matching(self):
         # "CRITICAL" contains IT but not as a whole word
         self.assertEqual(build.classify_procurement("CRITICAL REVIEW OF ACCOUNTS"), "Others")
         self.assertEqual(build.classify_procurement("it support services"), "IT & digital")
+
+    def test_inflections_match(self):
+        # Stem entries (CONSULTAN, LICENC, LANDSCAP, HORTICULT, OUTSOURC, TELECOM) could
+        # never match their own inflections because of the trailing \b; the words are
+        # spelled out now.
+        cases = [
+            ("PROVISION OF CONSULTANCY SERVICES", "Consultancy & professional"),
+            ("APPOINTMENT OF PANEL OF CONSULTANTS", "Consultancy & professional"),
+            ("PROVISION OF SOFTWARE LICENCES", "IT & digital"),
+            ("TELECOMMUNICATION SERVICES", "IT & digital"),
+            ("LANDSCAPING WORKS AT THE PARK", "Facilities & estate"),
+            ("HORTICULTURE SERVICES", "Facilities & estate"),
+            ("OUTSOURCED MANPOWER FOR SUPPORT SERVICES", "Manpower & training"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(build.classify_procurement(text), expected, text)
+
+    def test_procurement_wording_that_used_to_fall_through(self):
+        cases = [
+            ("INVITATION TO TENDER FOR THE PROVISION OF SINGAPORE ACCOMMODATION, EVENT VENUE PACKAGES, "
+             "AND RENTAL SERVICES FOR MINISTRIES AND GOVERNMENT AGENCIES", "Facilities & estate"),
+            ("Tender for the Provision of Event Management Services for the Singapore Convention Week 2022",
+             "Consultancy & professional"),
+            ("INVITATION TO TENDER FOR THE PROVISION OF TELECOMMUNICATION SERVICES", "IT & digital"),
+            ("Tender for the appointment of Sports, Wellness and International Chess Instructor",
+             "Manpower & training"),
+            ("Supply and Delivery of Operation Vehicles", "Transport & logistics"),
+            ("PROVISION OF INSURANCE COVERAGE AND ADVISORY SERVICES", "Consultancy & professional"),
+            # still genuinely generic: no keyword group claims them
+            ("Appointment of Panel of Financial Institutions for HDB's Bond issuances",
+             "Others"),
+        ]
+        for text, expected in cases:
+            self.assertEqual(build.classify_procurement(text), expected, text)
 
 
 class NormaliseTests(unittest.TestCase):
@@ -356,6 +394,83 @@ class CliArgsTests(unittest.TestCase):
             with open(out, "w", encoding="utf-8") as fh:
                 fh.write(build.render_html(snap))
             self.assertEqual(helpers.quiet(build.main, [snap, "--check"]), 0)
+
+
+class ProcurementCategoryCoverageTests(unittest.TestCase):
+    """Coverage guard for the derived GeBIZ procurement category.
+
+    Computes the classifier over every row of the committed 2027-01-01 GeBIZ
+    source CSV. Before the keyword review Others held 5,804 of 18,464 rows
+    (31.4%); the rule set in build.CATEGORY_RULES is expected to keep the
+    Others share at or below 15%. A future keyword edit that drops inflections
+    or high-volume procurement words fails here instead of silently regressing
+    the filter business developers use to answer "who buys IT / cleaning".
+    """
+
+    GEBIS_ROWS = 18464
+    MAX_OTHERS_SHARE = 15.0
+    # (tender_no, category) for `Awarded to No Suppliers` rows: no-award tenders
+    # keep their keyword-derived category (same classifier, no special case).
+    PINNED_NO_AWARD = [
+        ("AGC000ETT23000006", "IT & digital"),
+        ("AGO000ETT22000004", "Consultancy & professional"),
+        ("BCA000ETT22000009", "Construction & works"),
+        ("CAA000ETT21000102", "Consultancy & professional"),
+        ("CAA000ETT21000006", "Facilities & estate"),
+    ]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = build._read_csv(helpers.SNAPSHOT_DIR, "gebiz_procurement")
+        cls.descriptions = [(r.get("tender_description") or "").strip() for r in cls.rows]
+        cls.categories = [build.classify_procurement(d) for d in cls.descriptions]
+        cls.counts = collections.Counter(cls.categories)
+
+    def test_snapshot_covers_18464_gebiz_rows(self):
+        self.assertEqual(len(self.rows), self.GEBIS_ROWS)
+        self.assertEqual(len(self.categories), self.GEBIS_ROWS)
+        self.assertEqual(sum(self.counts.values()), self.GEBIS_ROWS)
+        # every one of the eight groups plus Others is still populated
+        known = {name for name, _ in build.CATEGORY_RULES} | {build.OTHER_CATEGORY}
+        self.assertEqual(set(self.counts), known)
+
+    def test_others_share_is_at_most_15_percent(self):
+        others = self.counts[build.OTHER_CATEGORY]
+        share = round(others / self.GEBIS_ROWS * 100, 1)
+        self.assertLessEqual(
+            share, self.MAX_OTHERS_SHARE,
+            "Others %d rows = %.1f%% of %d (was 31.4%% before the keyword review)"
+            % (others, share, self.GEBIS_ROWS))
+        # The build prints the same table; procurement_category_counts() must agree.
+        counts = build.procurement_category_counts(helpers.SNAPSHOT_DIR)
+        self.assertEqual(sum(count for _, count in counts), self.GEBIS_ROWS)
+        self.assertEqual(dict(counts), {name: self.counts[name] for name, _ in counts})
+
+    def test_consultancy_inflection_is_covered(self):
+        # 403 rows in Others carried the word CONSULTANCY before the review (the
+        # CONSULTAN stem never matched it); 1,080 rows mention it in the snapshot.
+        consultancy = [c for d, c in zip(self.descriptions, self.categories)
+                       if "CONSULTANCY" in d.upper()]
+        self.assertEqual(len(consultancy), 1080)
+        self.assertEqual(collections.Counter(consultancy).most_common(1)[0],
+                         ("Consultancy & professional", 666))
+        self.assertEqual(build.classify_procurement(
+            "Brand Consultancy Services for Corporate Branding Review Exercise"),
+            "Consultancy & professional")
+
+    def test_no_award_tenders_keep_their_category(self):
+        no_award = [i for i, r in enumerate(self.rows)
+                    if (r.get("tender_detail_status") or "").strip() == "Awarded to No Suppliers"]
+        self.assertEqual(len(no_award), 639)
+        # every no-award row is still classified from its description (no special case)
+        for i in no_award:
+            self.assertEqual(self.categories[i], build.classify_procurement(self.descriptions[i]))
+        by_ref = {self.rows[i]["tender_no"]: self.categories[i] for i in no_award}
+        for tender_no, expected in self.PINNED_NO_AWARD:
+            self.assertEqual(by_ref.get(tender_no), expected, tender_no)
+        # no-award rows are spread across the groups, not parked in Others
+        no_award_counts = collections.Counter(self.categories[i] for i in no_award)
+        self.assertLess(no_award_counts[build.OTHER_CATEGORY], len(no_award) // 5)
 
 
 if __name__ == "__main__":

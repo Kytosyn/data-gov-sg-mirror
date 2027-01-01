@@ -435,6 +435,22 @@ def full_ui_expectations() -> dict:
     assert by_name["fresh_stale_datasets"]["total"] == 1349
     assert by_name["empty"]["total"] == 0
 
+    # Per-category counts for every #cat option: the derived GeBIZ procurement
+    # categories (build.CATEGORY_RULES + Others), the dataset formats and the
+    # budget sectors. The browser sweeps the Category select and compares every
+    # option's result count with this map.
+    cat_counts = {name: expected_filter(cat=name)["total"] for name in payload["CAT"]}
+    derived = [name for name, _ in build.CATEGORY_RULES] + [build.OTHER_CATEGORY]
+    assert sum(cat_counts[name] for name in derived) == 18464  # every GeBIZ row
+    # Procurement keyword review (card t_5471babc): Others 5,804 (31.4%) ->
+    # 2,357 (12.8%); Consultancy & professional 1,743 -> 3,717 (its CONSULTANCY
+    # inflection was never matched by the old CONSULTAN stem).
+    assert cat_counts["Others"] == 2357
+    assert cat_counts["Consultancy & professional"] == 3717
+    assert cat_counts["Facilities & estate"] == 3138
+    assert cat_counts["Construction & works"] == 3179
+    assert cat_counts["IT & digital"] == 2395
+
     freshness = {key: expected_filter(fresh=key)["total"]
                  for key in ("fresh", "recent", "aging", "old", "stale")}
     assert sum(freshness.values()) == meta["datasets"]
@@ -452,6 +468,7 @@ def full_ui_expectations() -> dict:
         "meta": meta,
         "agencies": payload["AG"],
         "categories": payload["CAT"],
+        "catCounts": cat_counts,
         "initialMatching": initial_matching,
         "queries": queries,
         "freshness": freshness,
@@ -500,8 +517,12 @@ def hash_ui_expectations() -> dict:
 
     lta = expected_filter(q="lta", kind="contract")
     ordered = expected_value_desc(lta["rows"])
-    assert lta["total"] == 3514, lta["total"]
-    assert len(ordered) == 3514
+    # "lta" is a substring search over title/agency/category/party/ref/note, and
+    # "consultancy" contains it; since the procurement keyword review (card
+    # t_5471babc, Others 31.4% -> 12.8%) more rows carry the "Consultancy &
+    # professional" category, so the q=lta count rose from 3,514 to 4,867.
+    assert lta["total"] == 4867, lta["total"]
+    assert len(ordered) == 4867
     assert ordered[0]["value"] >= ordered[1]["value"]
     assert len(ordered) > 200
 
@@ -516,7 +537,8 @@ def hash_ui_expectations() -> dict:
     assert vrange["total"] == 142, vrange["total"]
     assert drange["total"] == 3830, drange["total"]
     assert stale["total"] == 1349, stale["total"]
-    assert cat_contracts["total"] == 2939, cat_contracts["total"]
+    # 2,939 before the procurement keyword review (card t_5471babc).
+    assert cat_contracts["total"] == 3074, cat_contracts["total"]
 
     return {
         "meta": meta,
