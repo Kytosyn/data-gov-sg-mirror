@@ -272,7 +272,8 @@ vanilla JavaScript in the page.
   `location.hash` as URL-encoded `key=value` pairs joined with `&`, in the
   order `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`,
   `sort`, `page` — so a filtered view can be copied, shared and reloaded (see
-  §6.2).
+  §6.2). A view that matches nothing keeps the empty-state message and adds an
+  "Active: …" summary plus a `Clear all filters` button (§6.2).
 - **Display**: title cell (dataset rows link to data.gov.sg, show coverage
   dates, a clamped description line whose tooltip carries the full text, and a
   `deprecated` badge; record rows show reference · party · note underneath),
@@ -358,6 +359,19 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   pushState, validation, docs) and the `hash` mode of
   `tests/ui_browser_check.mjs` (real Chromium: typing, reload, literal hash
   URLs, Next, reload on page 2, Back/Forward, clamping).
+- **Empty-state reset**: a zero-result view (`renderEmpty()`, built with DOM
+  APIs and `textContent`, never `innerHTML`) keeps the "No records match these
+  filters." message, adds an "Active: …" line naming the filters that are set
+  and a `Clear all filters` button; the button exists only while at least one
+  filter is active. Example:
+  `index.html#kind=contract&vmin=2000000000` (above the largest contract award
+  in the snapshot) reads `Active: collection, min value`. Clicking the button
+  resets `q`, `kind`, `agency`, `cat`, `fresh`, `dfrom`, `dto`, `vmin`, `vmax`
+  and `sort` to their defaults and page to 0, clears the hash through the same
+  `writeHash("replace")` path (so the key list stays defined once), announces
+  "Filters cleared — N rows" through the live `#stats` region and moves focus
+  to `#q`. Pinned by the `empty` mode of `tests/ui_browser_check.mjs` and
+  `tests/test_polish.py`.
 
 ---
 

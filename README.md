@@ -61,6 +61,14 @@ index.html#kind=dataset&agency=Singapore%20Department%20of%20Statistics&page=1
   `fresh` outside the page's options is ignored, dates must be `YYYY-MM-DD`,
   non-numeric or negative `vmin`/`vmax`/`page` are treated as unset (never
   `NaN`), and a `page` past the last page clamps to the last page.
+- A link that matches nothing (e.g. `index.html#kind=contract&vmin=2000000000`,
+  above the largest contract award in the snapshot) is recoverable in one
+  click: the empty state names the filters that are set ("Active: collection,
+  min value") and offers **Clear all filters**, which resets every filter and
+  the sort, returns to page 1, clears the hash in place
+  (`history.replaceState`), announces "Filters cleared — 26,241 rows" through
+  the live `#stats` region and moves focus to the search box. The button only
+  appears while a filter is active.
 - The full contract is in
   [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#62-shareable-links-the-url-hash-contract)
   and pinned by `tests/test_hash_state.py` plus the headless-browser `hash`
@@ -381,8 +389,9 @@ the committed snapshot and the recorded API fixtures in `tests/fixtures/api/`:
   embedded fonts, search latency and a hostile-strings fixture (name, agency,
   format tag, description, records) that must render escaped; its `hash` mode
   covers the shareable-link contract (typing, reload, literal hash URLs, Next
-  and Back, validation). Skipped with a clear message if Node or Chromium is
-  not installed.
+  and Back, validation) and its `empty` mode the zero-result recovery
+  (active-filter summary, Clear all filters, hash cleared, focus on `#q`).
+  Skipped with a clear message if Node or Chromium is not installed.
 - `tests/test_hash_state.py` — the URL-hash contract: the hash keys and their
   order, omission of empty/default values (`sort=date-desc`, `page=0`),
   `replaceState` on filter/sort input and `pushState` on paging,

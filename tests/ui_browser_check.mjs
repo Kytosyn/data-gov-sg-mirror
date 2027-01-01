@@ -7,6 +7,7 @@
 //   node tests/ui_browser_check.mjs full <index.html|url> --expect <expect.json>
 //   node tests/ui_browser_check.mjs fixture <hostile.html> --expect <expect.json>
 //   node tests/ui_browser_check.mjs hash <index.html|url> --expect <expect.json>
+//   node tests/ui_browser_check.mjs empty <index.html|url> --expect <expect.json>
 //
 // The page argument is a local path, a file:// URL or an http(s):// URL, so the
 // same checks run against a file, a local static server and a live deployment.
@@ -218,7 +219,7 @@ class Checks {
 const READ_STATE = `(() => {
   const stats = Array.from(document.querySelectorAll("#stats .stat")).map((el) => el.textContent.trim());
   const rows = Array.from(document.querySelectorAll("#rows tr"));
-  const emptyEl = document.querySelector("#rows td.empty");
+  const emptyEl = document.querySelector("#rows td.empty .sgd-empty__msg");
   return {
     title: document.title,
     stats,
@@ -992,10 +993,189 @@ async function runHash(page, expect, checks, obs) {
     page.consoleErrors.join(" || "));
 }
 
+// ---------------------------------------------------------------------------
+// mode "empty": zero-result recovery — active-filter summary + Clear all filters
+// ---------------------------------------------------------------------------
+
+const READ_EMPTY_STATE = `(() => {
+  const val = (id) => { const el = document.getElementById(id); return el ? el.value : null; };
+  const btn = document.getElementById("clearfilters");
+  const stats = document.getElementById("stats");
+  const td = document.querySelector("#rows td.empty");
+  const msg = document.querySelector("#rows td.empty .sgd-empty__msg");
+  const active = document.querySelector("#rows td.empty .sgd-empty__active");
+  const btnStyle = btn ? getComputedStyle(btn) : null;
+  return {
+    hash: location.hash,
+    matching: Number(document.querySelector("#stats .stat").textContent.replace(/[^0-9]/g, "")),
+    statsText: stats.textContent,
+    statsLive: stats.getAttribute("aria-live"),
+    statsRole: stats.getAttribute("role"),
+    statTiles: stats.querySelectorAll(".stat").length,
+    rowCount: document.querySelectorAll("#rows tr").length,
+    rowsButtons: document.querySelectorAll("#rows button").length,
+    emptyCells: document.querySelectorAll("#rows td.empty").length,
+    msgText: msg ? msg.textContent.trim() : "",
+    activeText: active ? active.textContent.trim() : "",
+    tdText: td ? td.textContent.trim() : "",
+    pinfo: document.getElementById("pinfo").textContent,
+    activeElementId: (document.activeElement && document.activeElement.id) || "",
+    historyLength: history.length,
+    button: btn ? {
+      tag: btn.tagName,
+      text: btn.textContent.trim(),
+      type: btn.getAttribute("type"),
+      className: btn.className,
+      disabled: btn.disabled,
+      tabIndex: btn.tabIndex,
+      rects: btn.getClientRects().length,
+      width: Math.round(btn.getBoundingClientRect().width),
+      height: Math.round(btn.getBoundingClientRect().height),
+      focusVisible: btn.matches(":focus-visible"),
+      outline: btnStyle.outlineStyle + " " + btnStyle.outlineWidth,
+      outlineColor: btnStyle.outlineColor,
+    } : null,
+    controls: {
+      q: val("q"), kind: val("kind"), agency: val("agency"), cat: val("cat"), fresh: val("fresh"),
+      dfrom: val("dfrom"), dto: val("dto"), vmin: val("vmin"), vmax: val("vmax"), sort: val("sort"),
+    },
+  };
+})()`;
+
+async function keyTab(page) {
+  const key = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 };
+  await page.send("Input.dispatchKeyEvent", Object.assign({ type: "rawKeyDown" }, key), page.sessionId);
+  await page.send("Input.dispatchKeyEvent", Object.assign({ type: "keyUp" }, key), page.sessionId);
+}
+
+// A real mouse click at the centre of the element (proves the control is hit-
+// testable where it is drawn, not just a JS .click() on a hidden node).
+async function clickCentre(page, elementId) {
+  const pt = await page.evaluate(`(() => {
+    const el = document.getElementById(${JSON.stringify(elementId)});
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+    const hit = document.elementFromPoint(x, y);
+    return { x, y, isSelf: hit === el, hit: hit ? (hit.id || hit.tagName) : null };
+  })()`);
+  if (!pt) throw new Error("click target #" + elementId + " not found");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt.x, y: pt.y }, page.sessionId);
+  await page.send("Input.dispatchMouseEvent",
+    { type: "mousePressed", x: pt.x, y: pt.y, button: "left", clickCount: 1 }, page.sessionId);
+  await page.send("Input.dispatchMouseEvent",
+    { type: "mouseReleased", x: pt.x, y: pt.y, button: "left", clickCount: 1 }, page.sessionId);
+  return pt;
+}
+
+async function runEmpty(page, expect, checks, obs) {
+  const base = pageUrl(process.argv[3]);
+  // A fixed, desktop-sized viewport so the recovery row sits below the sticky
+  // header and the real mouse click lands on the button.
+  await page.send("Emulation.setDeviceMetricsOverride",
+    { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }, page.sessionId);
+
+  // -- (1) the default view has no reset control -------------------------------
+  await page.goto(base);
+  const bare = await page.evaluate(READ_EMPTY_STATE);
+  obs.bare = { matching: bare.matching, button: bare.button, emptyCells: bare.emptyCells };
+  checks.equal("(1) default view shows the full archive", bare.matching, expect.initialMatching);
+  checks.add("(1) default view has no empty-state cell", bare.emptyCells === 0, String(bare.emptyCells));
+  checks.add("(1) default view has no Clear all filters button",
+    bare.button === null && bare.rowsButtons === 0, JSON.stringify(bare.button));
+  checks.add("(1) default view shows no active-filter summary", bare.activeText === "", bare.activeText);
+
+  // -- (2) a shared deep link that matches nothing -----------------------------
+  await page.goto(base + expect.zeroHash);
+  const zero = await page.evaluate(READ_EMPTY_STATE);
+  obs.zero = { hash: zero.hash, matching: zero.matching, activeText: zero.activeText, pinfo: zero.pinfo };
+  checks.equal("(2) zero-result deep link shows 0 matching rows", zero.matching, 0);
+  checks.equal("(2) zero-result view renders one empty row", zero.rowCount, 1);
+  checks.equal("(2) zero-result view has one empty-state cell", zero.emptyCells, 1);
+  checks.equal("(2) empty state keeps its message", zero.msgText, expect.emptyMessage);
+  checks.equal("(2) pager reads No results", zero.pinfo, "No results");
+  checks.add("(2) the deep link keeps its hash", zero.hash === expect.zeroHash, zero.hash);
+  checks.equal("(2) active-filter summary names the filters that are set", zero.activeText, expect.zeroActive);
+  checks.add("(2) the button is rendered",
+    zero.button !== null && zero.button.text === expect.buttonText && zero.button.type === "button",
+    JSON.stringify(zero.button));
+  checks.equal("(2) the button carries the secondary small button classes", zero.button.className, expect.buttonClass);
+  checks.add("(2) the button is visible and large enough to hit",
+    zero.button.rects >= 1 && zero.button.width >= 60 && zero.button.height >= 24,
+    zero.button.width + "x" + zero.button.height);
+  checks.add("(2) the button is enabled and in the tab order",
+    zero.button.disabled === false && zero.button.tabIndex === 0, "tabIndex=" + zero.button.tabIndex);
+
+  // -- (3) keyboard reachable with a visible focus ring ------------------------
+  await page.evaluate(`document.getElementById("vmax").focus(); true`);
+  await keyTab(page);
+  const tabbed = await page.evaluate(READ_EMPTY_STATE);
+  obs.tabbed = { activeElementId: tabbed.activeElementId, outline: tabbed.button && tabbed.button.outline };
+  checks.equal("(3) Tab from the last filter control reaches the reset button", tabbed.activeElementId, "clearfilters");
+  checks.add("(3) the focused button matches :focus-visible", tabbed.button.focusVisible === true, String(tabbed.button.focusVisible));
+  checks.equal("(3) the focus ring is a 2px solid outline", tabbed.button.outline, "solid 2px");
+  checks.add("(3) the focus ring is not transparent",
+    !/rgba\(0, 0, 0, 0\)|transparent/.test(tabbed.button.outlineColor), tabbed.button.outlineColor);
+
+  // -- (4) one real click restores the full archive ----------------------------
+  const historyBefore = zero.historyLength;
+  const clickPoint = await clickCentre(page, "clearfilters");
+  obs.clickPoint = clickPoint;
+  checks.add("(4) the button is hit-testable at its centre", clickPoint.isSelf === true, JSON.stringify(clickPoint));
+  await sleep(120);
+  const cleared = await page.evaluate(READ_EMPTY_STATE);
+  obs.cleared = { hash: cleared.hash, matching: cleared.matching, pinfo: cleared.pinfo, active: cleared.activeElementId };
+  checks.equal("(4) the click restores the full archive count", cleared.matching, expect.initialMatching);
+  checks.equal("(4) the click renders the first page of rows", cleared.rowCount, 100);
+  checks.add("(4) the pager returns to page 1 of the whole archive",
+    cleared.pinfo === `Showing 1–100 of ${fmt(expect.initialMatching)} · page 1 of ${fmt(expect.pagesAll)}`, cleared.pinfo);
+  checks.equal("(4) the URL hash is cleared", cleared.hash, "");
+  checks.equal("(4) clearing replaces the history entry (no new entry)", cleared.historyLength, historyBefore);
+  checks.equal("(4) every filter and the sort go back to their defaults", cleared.controls, {
+    q: "", kind: "", agency: "", cat: "", fresh: "", dfrom: "", dto: "", vmin: "", vmax: "", sort: "date-desc",
+  });
+  checks.add("(4) focus moves to the search box", cleared.activeElementId === "q", cleared.activeElementId);
+  checks.add("(4) the aria-live #stats announces the reset",
+    cleared.statsText.includes(expect.clearedAnnouncement) &&
+    cleared.statsLive === "polite" && cleared.statsRole === "status",
+    cleared.statsText.slice(0, 120));
+  checks.equal("(4) the stat tiles are unchanged (7 tiles, note is sr-only)", cleared.statTiles, 7);
+  checks.add("(4) the empty state and its button are gone",
+    cleared.emptyCells === 0 && cleared.button === null && cleared.rowsButtons === 0,
+    "emptyCells=" + cleared.emptyCells);
+
+  // -- (5) the announcement is one-shot: the next render drops it -------------
+  await setFilters(page, { q: "lta" });
+  const afterTyping = await page.evaluate(READ_EMPTY_STATE);
+  obs.afterTyping = { matching: afterTyping.matching, statsText: afterTyping.statsText.slice(0, 80) };
+  checks.add("(5) the reset announcement is not repeated on the next render",
+    !afterTyping.statsText.includes("Filters cleared"), afterTyping.statsText.slice(0, 120));
+
+  // -- (6) other zero-result views name their own filters ----------------------
+  await page.navigate("about:blank");
+  await page.goto(base + expect.multiHash);
+  const multi = await page.evaluate(READ_EMPTY_STATE);
+  obs.multi = { matching: multi.matching, activeText: multi.activeText };
+  checks.equal("(6) contradictory search + category + date range matches nothing", multi.matching, 0);
+  checks.equal("(6) the summary names search, category and the date range", multi.activeText, expect.multiActive);
+  checks.add("(6) the reset button is offered there too", multi.button !== null && multi.button.text === expect.buttonText,
+    JSON.stringify(multi.button));
+
+  await page.navigate("about:blank");
+  await page.goto(base + expect.sortedHash);
+  const sorted = await page.evaluate(READ_EMPTY_STATE);
+  obs.sorted = { matching: sorted.matching, activeText: sorted.activeText };
+  checks.equal("(6) a zero-result view with a non-default sort names the sort too",
+    sorted.activeText, expect.sortedActive);
+
+  checks.add("no console errors or uncaught exceptions (empty mode)", page.consoleErrors.length === 0,
+    page.consoleErrors.join(" || "));
+}
+
 async function main() {
   const mode = process.argv[2];
-  if (!["full", "fixture", "hash"].includes(mode)) {
-    console.error("usage: ui_browser_check.mjs <full|fixture|hash> <html-path|url> --expect <json>");
+  if (!["full", "fixture", "hash", "empty"].includes(mode)) {
+    console.error("usage: ui_browser_check.mjs <full|fixture|hash|empty> <html-path|url> --expect <json>");
     process.exit(2);
   }
   let expectPath = null;
@@ -1021,6 +1201,8 @@ async function main() {
       await runFull(page, expect, checks, observations);
     } else if (mode === "hash") {
       await runHash(page, expect, checks, observations);
+    } else if (mode === "empty") {
+      await runEmpty(page, expect, checks, observations);
     } else {
       await runFixture(page, expect, checks, observations);
     }

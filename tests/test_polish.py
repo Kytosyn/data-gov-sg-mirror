@@ -499,5 +499,126 @@ class FreshnessAndDescriptionTests(unittest.TestCase):
         self.assertIn("coverage ' + esc((r.covStart || \"?\").slice(0, 10))", self.template)
 
 
+def js_body(source: str, name: str, args: str = "") -> str:
+    """Body of a top-level ``function <name>(<args>) { ... }`` in the template."""
+    match = re.search(r"function %s\(%s\) \{(.*?)\n  \}" % (re.escape(name), re.escape(args)), source, re.S)
+    if not match:
+        raise AssertionError("function %s(%s) not found in templates/explorer.html" % (name, args))
+    return match.group(1)
+
+
+class EmptyStateRecoveryTests(unittest.TestCase):
+    """Empty-state recovery: a zero-result view can be reset in one click.
+
+    The built page carries the control markup and the reset handler; the
+    empty row is assembled with DOM APIs and ``textContent`` (never
+    ``innerHTML``); the hash is cleared through the one ``writeHash("replace")``
+    path; the reset is announced through the live ``#stats`` region.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.template = read(TEMPLATE)
+        cls.html = read(INDEX)
+        cls.product_css = read(PRODUCT_CSS)
+        cls.readme = read(os.path.join(ROOT, "README.md"))
+        cls.architecture = read(os.path.join(ROOT, "docs", "ARCHITECTURE.md"))
+
+    def test_built_page_carries_the_reset_control_and_handler(self):
+        for line in (
+            'msg.textContent = "No records match these filters.";',
+            'summary.textContent = "Active: " + active.join(", ");',
+            'btn.type = "button";',
+            'btn.id = "clearfilters";',
+            'btn.className = "kyt-btn kyt-btn--secondary kyt-btn--sm";',
+            'btn.textContent = "Clear all filters";',
+            'btn.addEventListener("click", clearFilters);',
+            "function clearFilters() {",
+            "if (!slice.length) renderEmpty();",
+        ):
+            self.assertIn(line, self.template, line)
+            self.assertIn(line, self.html, line)
+
+    def test_empty_state_is_built_with_dom_apis_and_text_content(self):
+        body = js_body(self.template, "renderEmpty")
+        self.assertNotIn("innerHTML", body)
+        self.assertIn("document.createElement(", body)
+        self.assertIn("textContent", body)
+        self.assertIn("appendChild", body)
+        # the message stays its own element so the browser checks can read it
+        self.assertIn('td.className = "empty";', body)
+        self.assertIn("td.colSpan = 6;", body)
+        # no inline colours or style attributes anywhere in the recovery row
+        self.assertNotIn("style", body)
+
+    def test_the_control_only_exists_while_a_filter_is_active(self):
+        body = js_body(self.template, "renderEmpty")
+        self.assertIn("if (active.length) {", body)
+        self.assertLess(body.index("if (active.length) {"), body.index("btn.textContent"))
+        # the empty row itself only appears when nothing matched
+        self.assertIn("if (!slice.length) renderEmpty();", js_body(self.template, "render"))
+        # and it is the only place the button is created
+        self.assertEqual(self.template.count('btn.id = "clearfilters";'), 1)
+
+    def test_active_filter_summary_names_each_control(self):
+        block = re.search(r"var FILTER_LABELS = \[(.*?)\];", self.template, re.S).group(1)
+        for key in ("q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax"):
+            self.assertIn('["%s", ' % key, block, key)
+        for label in ("search", "collection", "agency", "category", "freshness",
+                      "date from", "date to", "min value", "max value"):
+            self.assertIn('"%s"]' % label, block, label)
+        body = js_body(self.template, "activeFilters")
+        self.assertIn('if (st.sort && st.sort !== DEFAULT_SORT) out.push("sort");', body)
+
+    def test_reset_returns_every_filter_sort_and_page_to_defaults(self):
+        body = js_body(self.template, "clearFilters")
+        for control in ("q", "kind", "agency", "cat", "fresh", "dfrom", "dto", "vmin", "vmax"):
+            self.assertIn('$("%s").value = "";' % control, body, control)
+        self.assertIn('$("sort").value = DEFAULT_SORT;', body)
+        self.assertIn("rebuild();", body)
+        self.assertIn("state.page = 0;", body)
+        self.assertIn("render();", body)
+        self.assertIn('writeHash("replace");', body)
+        self.assertIn('$("q").focus();', body)
+        # the hash is cleared through the single writeHash path: one replaceState
+        # call in the whole template, so the key list stays defined in one place
+        self.assertEqual(self.template.count("h.replaceState("), 1)
+        self.assertIn('h.replaceState(null, "", url);', self.template)
+        self.assertEqual(len(re.findall(r"HASH_KEYS = \[", self.template)), 1)
+
+    def test_live_stats_region_announces_the_reset_once(self):
+        self.assertIn("var cleared = state.cleared;", js_body(self.template, "render"))
+        self.assertIn("state.cleared = false;", js_body(self.template, "render"))
+        self.assertIn("state.cleared = true;", js_body(self.template, "clearFilters"))
+        # the note lives inside the aria-live #stats region, sr-only, so the stat
+        # tiles (and their order) are unchanged
+        self.assertIn(
+            '(cleared ? \'<span class="kyt-sr-only">Filters cleared — \' + out.length.toLocaleString() + " rows</span>" : "") +',
+            self.template)
+        self.assertRegex(self.template, r'<div class="stats" id="stats" role="status" aria-live="polite" aria-atomic="true"></div>')
+        self.assertIn(".kyt-sr-only", read(COMPONENTS_CSS))
+
+    def test_empty_state_styles_use_design_tokens_only(self):
+        for selector in (".sgd-empty__line", ".sgd-empty__msg", ".sgd-empty__active"):
+            self.assertIn(selector, self.product_css, selector)
+        decls = declarations_for(self.product_css, ".sgd-empty__active")
+        self.assertIn("color: var(--kyt-text-muted)", decls)
+        # the shared component stylesheet carries the secondary button border token
+        self.assertIn("border-color: var(--kyt-border-control)",
+                      declarations_for(read(COMPONENTS_CSS), ".kyt-btn--secondary"))
+
+    def test_docs_describe_the_empty_state_reset(self):
+        readme = re.sub(r"\s+", " ", self.readme)
+        arch = re.sub(r"\s+", " ", self.architecture)
+        for flat in (readme, arch):
+            self.assertIn("Clear all filters", flat)
+            self.assertIn("Active: collection, min value", flat)
+            self.assertIn("index.html#kind=contract&vmin=2000000000", flat)
+            self.assertIn("Filters cleared — ", flat)
+            self.assertIn("live `#stats` region", flat)
+        self.assertIn("Filters cleared — 26,241 rows", readme)
+        self.assertIn("Empty-state reset", arch)
+
+
 if __name__ == "__main__":
     unittest.main()
