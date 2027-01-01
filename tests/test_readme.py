@@ -83,7 +83,7 @@ class ReadmeTests(unittest.TestCase):
         payload = self.snap["payload"]
         self.assertEqual(int(agencies), len(payload["AG"]))
         self.assertEqual(int(categories), len(payload["CAT"]))
-        self.assertEqual(int(agencies), 150)
+        self.assertEqual(int(agencies), 154)
         self.assertEqual(int(categories), 22)
 
     # -- data quality -------------------------------------------------------

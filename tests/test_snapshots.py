@@ -107,7 +107,7 @@ class CatalogueTests(unittest.TestCase):
         every_agency = {d["agency"] for d in helpers.snapshot()["datasets"]} | {
             r["agency"] for r in helpers.snapshot()["records"]}
         self.assertEqual(len(dataset_agencies), 74)          # agencies that publish datasets
-        self.assertEqual(len(every_agency), 150)             # agency dropdown across all collections
+        self.assertEqual(len(every_agency), 154)             # agency dropdown across all collections
         self.assertTrue(all(a.strip() for a in every_agency))
         self.assertEqual(dataset_agencies.most_common(1)[0][0], "Singapore Department of Statistics")
         self.assertEqual(dataset_agencies.most_common(1)[0][1], 3255)
@@ -155,7 +155,7 @@ class RecordTests(unittest.TestCase):
     def test_record_schema(self):
         ag = set(self.payload["AG"])
         cat = set(self.payload["CAT"])
-        self.assertEqual(len(ag), 150)
+        self.assertEqual(len(ag), 154)
         self.assertEqual(len(cat), 22)
         required = {"kind", "title", "agency", "category", "date", "value", "unit", "party", "ref", "note"}
         for r in self.records:
@@ -225,7 +225,26 @@ class RecordTests(unittest.TestCase):
         budget = [r for r in self.records if r["kind"] == "budget"]
         self.assertEqual(len(budget), 1560)
         self.assertTrue(all(r["unit"] == "SGD" for r in budget))
-        self.assertTrue(all(r["agency"] == "Ministry of Finance" for r in budget))
+        # Expenditure rows (note "FY<year> <basis>") carry the spending ministry;
+        # fiscal rows ("<year> <basis>") stay whole-of-government at MoF.
+        expenditure = [r for r in budget if r["note"].startswith("FY")]
+        fiscal = [r for r in budget if not r["note"].startswith("FY")]
+        self.assertEqual(len(expenditure), 1200)
+        self.assertEqual(len(fiscal), 360)
+        self.assertTrue(all(r["agency"] == "Ministry of Finance" for r in fiscal))
+        by_agency = collections.Counter(r["agency"] for r in expenditure)
+        self.assertEqual(len(by_agency), 17)
+        self.assertEqual(by_agency["Ministry of Health"], 60)
+        self.assertEqual(by_agency["Ministry of Digital Development and Information"], 180)
+        self.assertEqual(by_agency["Ministry of Manpower"], 120)
+        self.assertEqual(by_agency["Ministry of Transport"], 60)
+        self.assertEqual(by_agency["Organs of State"], 60)
+        self.assertEqual(by_agency["Ministry of Trade & Industry"], 60)
+        self.assertEqual(by_agency["Ministry of National Development"], 60)
+        self.assertEqual(by_agency["Prime Minister's Office"], 60)
+        self.assertEqual(set(by_agency), set(build.BUDGET_MINISTRY_AGENCY.values()))
+        self.assertTrue(all(r["agency"] in self.payload["AG"] for r in budget))
+        self.assertFalse(any("-" in r["agency"] for r in expenditure))
         self.assertEqual(sum(1 for r in budget if r["date"].startswith("1997")), 52)
         self.assertEqual(sum(1 for r in budget if r["date"].startswith("2026")), 52)
         negatives = [r for r in budget if r["value"] is not None and r["value"] < 0]
@@ -283,7 +302,7 @@ class BuildTests(unittest.TestCase):
         index_text = helpers.read_text(helpers.INDEX_PATH)
         self.assertEqual(html1, index_text)
         self.assertEqual(helpers.sha256(html1.encode("utf-8")),
-                         "54a7f17085c6d2371268bd2981eeb9a38dbd550e0abe8ab856734a371bd496fb")
+                         "409b0647bc4fa4b9d126371d19ab3e442bd4b4b48f367c0a03e7d643ff266354")
         self.assertGreater(len(html1), 5_000_000)
         self.assertEqual(helpers.read_bytes(helpers.INDEX_PATH),
                          html1.encode("utf-8"))
@@ -337,7 +356,7 @@ class EmbeddedPageTests(unittest.TestCase):
         self.assertEqual(meta["licenceUrl"], "https://data.gov.sg/open-data-licence")
         self.assertEqual(meta["datasets"], 5628)
         self.assertEqual(meta["records"], 20613)
-        self.assertEqual(meta["agencies"], 150)
+        self.assertEqual(meta["agencies"], 154)
         self.assertEqual(meta["categories"], 22)
         self.assertEqual(meta["catalogueSha256"], manifest["catalogue"]["sha256"])
         self.assertEqual(len(meta["sources"]), 4)

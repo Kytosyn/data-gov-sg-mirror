@@ -30,7 +30,7 @@ date range and SGD value, sort, and page through all of it.
 | Tenders | 1,228 | GeBIZ no-award rows (639) + [SLA Tender and Bidding Results Information](https://data.gov.sg/datasets/d_2057d332317dd0d045e392fe4e9aca57/view) (589) | MOF / SLA | tenders that closed without an award; state property tender results with successful bidder and monthly rent |
 | Budget lines | 1,560 | [Government Total Expenditure](https://data.gov.sg/datasets/d_00f95040967791729d51bd7cd6af2355/view) (1,200) + [Government Fiscal Position](https://data.gov.sg/datasets/d_0f0800a6b2b4b391daffcd88b2cc97fd/view) (360) | Ministry of Finance | expenditure by FY / ministry / type, and revenue, expenditure and balance lines |
 
-Filters: collection, agency (150 distinct), category (22 distinct), dataset
+Filters: collection, agency (154 distinct), category (22 distinct), dataset
 freshness (5 age buckets), date from/to, minimum/maximum SGD value. Sorts:
 newest, oldest, value high→low, value low→high, title, agency.
 
@@ -122,7 +122,7 @@ normalised into one shape (rules in `build.py`, details in
 |---|---|---|---|
 | `kind` | position 0, index into `KINDS` (the Collection badge) | enum | `contract`, `tender` or `budget` |
 | `title` | position 1 (Title) | string | GeBIZ: the tender description. SLA: `<location> — <uses>`. Expenditure: `<ministry>: <type> expenditure, FY<year> (<basis>)`. Fiscal: `<item>: <category>, <year> (<basis>)` |
-| `agency` | position 2, index into `AG` | string | GeBIZ: agency as published. SLA: Singapore Land Authority. Budget: Ministry of Finance |
+| `agency` | position 2, index into `AG` | string | GeBIZ: agency as published. SLA: Singapore Land Authority. Expenditure budget line: the **spending ministry's** agency name (`build.py::BUDGET_MINISTRY_AGENCY` — e.g. `Ministry of Health`, `Ministry of Trade & Industry`, `Organs of State`). Fiscal budget line: `Ministry of Finance` (whole-of-government, the publisher) |
 | `category` | position 3, index into `CAT` | string | GeBIZ: keyword classifier result (`Others`, `Construction & works`, …). SLA: `State property`. Expenditure: the source `sector`. Fiscal: the source `category` |
 | `date` | position 4 | ISO date or blank | GeBIZ award date (`d/m/yyyy` → ISO). SLA award or closing date. Expenditure: FY start `<FY>-04-01`. Fiscal: `<year>-01-01` |
 | `value` | position 5 | number or blank | SGD: awarded amount (`contract`), monthly rent (`SGD/month`), budget line (S$ millions × 1,000,000). Blank for no-award tenders and non-numeric SLA values |
@@ -212,6 +212,17 @@ catalogue**.
   Revised for FY2025, Estimated for FY2026) by sector, ministry and Operating /
   Development; Government Fiscal Position 1997–2026 (Revenue, Expenditure,
   Balance lines).
+- **Budget lines carry the spending ministry**: the 1,200 expenditure rows use
+  their `ministry` value as the record agency, so the Agency filter isolates a
+  ministry's budget — Ministry of Health 60, Ministry of Digital Development
+  and Information 180, Ministry of Manpower 120, and 60 each for Ministry of
+  Culture, Community and Youth, Ministry of Defence, Ministry of Education,
+  Ministry of Finance, Ministry of Foreign Affairs, Ministry of Home Affairs,
+  Ministry of Law, Ministry of National Development, Organs of State, Prime
+  Minister's Office, Ministry of Social and Family Development, Ministry of
+  Sustainability and the Environment, Ministry of Trade & Industry, Ministry
+  of Transport (17 values). The 360 whole-of-government fiscal lines stay under
+  Ministry of Finance, which remains the publisher of both datasets.
 - Contract and tender **categories are derived** from the tender description with a
   keyword classifier (documented in `build.py::CATEGORY_RULES`): Others 5,804
   (31.4%), Construction & works 3,038, Facilities & estate 2,348, IT & digital

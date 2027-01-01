@@ -137,18 +137,48 @@ class NormaliseTests(unittest.TestCase):
 
     def test_expenditure_rows(self):
         rows = [{"financial_year": "2025", "actual_revised_estimated": "Revised",
-                 "sector": "Social Development", "ministry": "Ministry of Health",
+                 "sector": "Social Development", "ministry": "Health",
                  "type": "Operating", "amount_in_millions": "1234.5"}]
         records = build.normalise_expenditure(rows)
         rec = records[0]
         self.assertEqual(rec["kind"], "budget")
-        self.assertEqual(rec["title"], "Ministry of Health: Operating expenditure, FY2025 (Revised)")
+        self.assertEqual(rec["title"], "Health: Operating expenditure, FY2025 (Revised)")
         self.assertEqual(rec["category"], "Social Development")
         self.assertEqual(rec["date"], "2025-04-01")
         self.assertEqual(rec["value"], 1_234_500_000)
         self.assertEqual(rec["unit"], "SGD")
-        self.assertEqual(rec["agency"], "Ministry of Finance")
+        # spending ministry (not the publisher, Ministry of Finance) — t_2566ca20
+        self.assertEqual(rec["agency"], "Ministry of Health")
         self.assertEqual(rec["note"], "FY2025 Revised")
+
+    def test_budget_agency_map(self):
+        # The 17 spending units in Government Total Expenditure → agency value.
+        expected = {
+            "Culture, Community and Youth": "Ministry of Culture, Community and Youth",
+            "Defence": "Ministry of Defence",
+            "Digital Development and Information": "Ministry of Digital Development and Information",
+            "Education": "Ministry of Education",
+            "Finance": "Ministry of Finance",
+            "Foreign Affairs": "Ministry of Foreign Affairs",
+            "Health": "Ministry of Health",
+            "Home Affairs": "Ministry of Home Affairs",
+            "Law": "Ministry of Law",
+            "Manpower": "Ministry of Manpower",
+            "National Development": "Ministry of National Development",
+            "Organs of State": "Organs of State",
+            "Prime Minister's Office": "Prime Minister's Office",
+            "Social and Family Development": "Ministry of Social and Family Development",
+            "Sustainability and the Environment": "Ministry of Sustainability and the Environment",
+            "Trade and Industry": "Ministry of Trade & Industry",
+            "Transport": "Ministry of Transport",
+        }
+        self.assertEqual(build.BUDGET_MINISTRY_AGENCY, expected)
+        for ministry, agency in expected.items():
+            self.assertEqual(build.budget_agency(ministry), agency, ministry)
+            # already agency-level names and unknown names pass through trimmed
+            self.assertEqual(build.budget_agency("  " + agency + " "), agency)
+        self.assertEqual(build.budget_agency("Some Future Ministry"), "Some Future Ministry")
+        self.assertEqual(build.budget_agency(""), "Ministry of Finance")  # blank → publisher
 
     def test_fiscal_rows(self):
         rows = [{"year_of_balance": "2001", "actual_revised_estimated": "Actual",
@@ -162,6 +192,8 @@ class NormaliseTests(unittest.TestCase):
         self.assertEqual(rec["value"], -2_698_000_000)
         self.assertEqual(rec["note"], "2001 Actual")
         self.assertEqual(rec["category"], "Balance")
+        # whole-of-government fiscal line stays with the publisher (t_2566ca20)
+        self.assertEqual(rec["agency"], "Ministry of Finance")
 
     def test_non_year_values_leave_dates_blank(self):
         exp = build.normalise_expenditure([{"financial_year": "FY25", "amount_in_millions": "1"}])[0]
