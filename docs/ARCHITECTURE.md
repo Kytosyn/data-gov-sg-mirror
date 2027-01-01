@@ -176,6 +176,11 @@ does, in order:
 and only runs step 4. Any transport or decode error is retried with exponential
 backoff; if every attempt fails the script exits non-zero and writes nothing.
 
+`python3 refresh.py --check-drift` (and `--check-drift --json`) is the
+read-only pre-flight that runs before a refresh: one request to catalogue
+listing page 1, compared with the latest snapshot's `manifest.json` — see §7
+and [`REFRESH.md`](REFRESH.md). It writes nothing and downloads nothing.
+
 ---
 
 ## 5. The build pipeline (`build.py`)
@@ -390,13 +395,25 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
 
 ## 7. Refresh cadence and operations
 
-- **Cadence: manual today.** There is no scheduler: a snapshot is taken when
-  `python3 refresh.py` is run (default date = today, Asia/Singapore). The
-  backlog item is a scheduled refresh plus a snapshot diff; until then the
-  snapshot date is always stated next to every figure.
+- **Recommended cadence: weekly, monthly minimum.** There is no scheduler yet
+  (backlog: a scheduled refresh), so a cycle is the manual runbook in
+  [`REFRESH.md`](REFRESH.md): drift pre-flight → new dated snapshot → build →
+  checks → PR. The snapshot date is the SGT date of the run (Asia/Singapore,
+  or `--date`), and every snapshot is stated next to every figure.
 - **Snapshots are kept.** Each run writes a new `data/<date>/` directory; old
-  snapshots are never overwritten by a later date and are all committed. The
+  snapshots are never rewritten by a later date and are all committed. The
   explorer is always built from the latest one.
+- **Drift pre-flight**: `python3 refresh.py --check-drift` is read-only and
+  costs one request — catalogue listing page 1 only, reading `data.pages` and
+  `data.totalRowCount` and comparing them with the latest snapshot's
+  `manifest.json` (`catalogue.pages` / `catalogue.records`). It prints one line
+  with both sides and exits 0 when they agree, 1 on drift (the line adds the
+  delta, e.g. `DRIFT: pages +2, datasets +12`), 2 when the fetch fails or the
+  snapshot / `manifest.json` is missing; `--json` prints the comparison as
+  JSON. It never fetches pages 2..N, never downloads a CSV and writes nothing
+  under `data/` or `index.html`. Run it first in every cycle: `0` means the
+  counts are unchanged (keep refreshing on the cadence — counts can agree
+  while dataset contents change), `1` means run `python3 refresh.py`.
 - **Rebuild without network**: `python3 refresh.py --build-only` (or
   `python3 build.py`), then `python3 build.py --check` to confirm
   `index.html` matches the snapshot.
@@ -404,7 +421,8 @@ colleague "LTA contract awards, value high→low, 2025 only" as one URL.
   `data/<date>/` and `index.html`, push; the Vercel Git integration deploys the
   new snapshot (see §9).
 - **Verify before pushing**: `python3 -m unittest discover -s tests -t .`,
-  `python3 verify_deploy.py --local` and `python3 sync_design.py --check`.
+  `python3 build.py --check`, `python3 verify_deploy.py --local` and
+  `python3 sync_design.py --check`.
 - **Design-system refresh**: `python3 sync_design.py` copies the shared tokens,
   components and WOFF2 subset into `templates/kytosyn/` and rewrites
   `MANIFEST.json`; `python3 sync_design.py --check` proves the copies have not
@@ -471,8 +489,12 @@ suite is `python3 -m unittest discover -s tests -t .`.
   file so it works offline; there is no data endpoint or lazy loading.
 - Descriptions are whitespace-normalised in the embedded view; the verbatim
   text is in `catalogue.json`.
-- No snapshot diff or change history yet (backlog); two snapshots can be
-  compared with `diff` on `data/<date>/catalogue.json` by hand.
+- No scheduler yet: a refresh happens when the [`REFRESH.md`](REFRESH.md)
+  runbook is run (weekly recommended, monthly minimum). The drift pre-flight
+  compares catalogue counts only, so dataset edits that keep `pages` and
+  `totalRowCount` equal are caught by refreshing on the cadence, not by the
+  pre-flight. No snapshot diff or change history tool yet (backlog); two
+  snapshots can be compared with `diff` on `data/<date>/catalogue.json` by hand.
 - Procurement categories are a keyword heuristic, not the publisher's taxonomy.
 - Coverage dates are missing for much of the catalogue (see the README data
   quality findings); where a source leaves a date missing or unparseable the

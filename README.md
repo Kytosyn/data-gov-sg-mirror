@@ -299,11 +299,17 @@ python3 sync_design.py --check   # copies match templates/kytosyn/MANIFEST.json
 the same `catalogue.json`, source CSVs, `manifest.json` and `index.html`
 (verified on two consecutive live runs on 1 Jan 2027).
 
-**Refresh cadence.** Snapshots are taken on demand — there is no scheduler yet
-(backlog). `refresh.py` names each snapshot with the date it was fetched (today
-in Asia/Singapore, or `--date`); every snapshot stays under `data/` and the
-explorer is always built from the latest. The pipeline, snapshot layout and API
-rate limits are documented in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+**Refresh cadence.** Snapshots are kept: each run of `refresh.py` writes a new
+`data/<date>/` directory named with the date it was fetched (today in
+Asia/Singapore, or `--date`), old snapshots are never rewritten, and the
+explorer is always built from the latest. Recommended cadence: **weekly,
+monthly minimum** — there is no scheduler yet (backlog), so each cycle is a
+manual run of the runbook. Start a cycle with the read-only drift pre-flight,
+`python3 refresh.py --check-drift` (one catalogue-listing request; exit 0 = no
+drift, 1 = refresh due, 2 = fetch failed or snapshot missing). The exact
+commands, checks and PR step are in [`docs/REFRESH.md`](docs/REFRESH.md); the
+pipeline, snapshot layout and API rate limits are in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
@@ -484,7 +490,8 @@ Chromium, and pytest's `-rs` summary prints the skip reason.
 
 - `index.html` — the explorer (7.5 MB, self-contained, built from the snapshot)
 - `build.py` — deterministic snapshot → `index.html` builder (`--check` mode)
-- `refresh.py` — fetches the catalogue + four source datasets into `data/<date>/`, then builds
+- `refresh.py` — fetches the catalogue + four source datasets into `data/<date>/`, then builds;
+  `--check-drift` is the read-only pre-flight (one request, exit 0 / 1 / 2)
 - `sources.py` — the source registry (dataset ids, publishers, endpoints)
 - `templates/explorer.html` — page template (markup + JS) the builder fills in
 - `templates/explorer.css` — product stylesheet: page furniture only, no colour literals
@@ -509,6 +516,8 @@ Chromium, and pytest's `-rs` summary prints the skip reason.
 - `docs/AUDIT.md` — audit of the mirror and of the available sources
 - `docs/ARCHITECTURE.md` — sources and endpoints, pipeline, snapshot layout,
   refresh cadence, API limits, search features, deploy notes
+- `docs/REFRESH.md` — the refresh runbook: cadence (weekly, monthly minimum),
+  drift pre-flight, new snapshot, build, checks, PR
 - `docs/ROADMAP.md` — gaps and stage acceptance checks
 - `LICENSE` — Singapore Open Data Licence version 1.0 (governing the archived
   Government of Singapore datasets) and the scope of this file
